@@ -47,7 +47,7 @@
 
 label.required::after {
   content: ' *';
-  color: var(--color-error);
+  color: var(--color-error-accessible);
 }
 
 input.error,
@@ -63,6 +63,6 @@ input[aria-invalid="true"] {
 
 .error-text {
   font-size: var(--font-size-sm);
-  color: var(--color-error);
+  color: var(--color-error-accessible);
   margin-top: var(--spacing-xs);
 }

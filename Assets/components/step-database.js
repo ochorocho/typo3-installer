@@ -36,8 +36,25 @@ export class StepDatabase extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.addEventListener('force-validate', this._handleForceValidate);
     this._loadDrivers();
   }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.removeEventListener('force-validate', this._handleForceValidate);
+  }
+
+  _handleForceValidate = () => {
+    if (this.testResult || this.testing || this.driversLoading || this._isFileBasedDriver()) return;
+    const db = this.state?.database || {};
+    const missing = [['host', 'Host'], ['name', 'Database Name'], ['user', 'Username']]
+      .filter(([field]) => !db[field]?.trim())
+      .map(([, label]) => label);
+    if (missing.length > 0) {
+      this.testResult = { success: false, message: `Fill in the required fields: ${missing.join(', ')}` };
+    }
+  };
 
   async _loadDrivers() {
     this.driversLoading = true;
@@ -174,12 +191,12 @@ export class StepDatabase extends LitElement {
           <select id="driver" disabled>
             <option>Failed to load drivers</option>
           </select>
-          <span class="help-text" style="color: var(--color-error, #c83c3c);">${this.driversError.message}</span>
+          <span class="help-text" style="color: var(--color-error-accessible);">${this.driversError.message}</span>
         ` : this.availableDrivers.length === 0 ? html`
           <select id="driver" disabled>
             <option>No database drivers available</option>
           </select>
-          <span class="help-text" style="color: var(--color-error, #c83c3c);">No supported database extensions found. Install mysqli, pdo_mysql, or pdo_pgsql.</span>
+          <span class="help-text" style="color: var(--color-error-accessible);">No supported database extensions found. Install mysqli, pdo_mysql, or pdo_pgsql.</span>
         ` : html`
           <select id="driver" .value=${db.driver} @change=${e => this._update('driver', e.target.value)}>
             ${this.availableDrivers.map(driver => html`
@@ -193,19 +210,19 @@ export class StepDatabase extends LitElement {
         <div class="form-row">
           <div class="form-group">
             <label for="host" class="required">Host</label>
-            <input type="text" id="host" required .value=${db.host} @input=${e => this._update('host', e.target.value)} placeholder="localhost">
-            <span class="help-text">Database server hostname or IP</span>
+            <input type="text" id="host" required .value=${db.host} @input=${e => this._update('host', e.target.value)} placeholder="localhost" aria-describedby="host-desc">
+            <span id="host-desc" class="help-text">Database server hostname or IP</span>
           </div>
           <div class="form-group">
             <label for="port">Port</label>
-            <input type="text" id="port" .value=${db.port} @input=${e => this._update('port', e.target.value)} placeholder=${this.availableDrivers.find(d => d.value === db.driver)?.defaultPort || '3306'}>
-            <span class="help-text">${this._getPortHelpText()}</span>
+            <input type="text" id="port" .value=${db.port} @input=${e => this._update('port', e.target.value)} placeholder=${this.availableDrivers.find(d => d.value === db.driver)?.defaultPort || '3306'} aria-describedby="port-desc">
+            <span id="port-desc" class="help-text">${this._getPortHelpText()}</span>
           </div>
         </div>
         <div class="form-group">
           <label for="name" class="required">Database Name</label>
-          <input type="text" id="name" required autocomplete="off" .value=${db.name} @input=${e => this._update('name', e.target.value)} placeholder='typo3'>
-          <span class="help-text">The database must already exist</span>
+          <input type="text" id="name" required autocomplete="off" .value=${db.name} @input=${e => this._update('name', e.target.value)} placeholder='typo3' aria-describedby="name-desc">
+          <span id="name-desc" class="help-text">The database must already exist</span>
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -221,7 +238,7 @@ export class StepDatabase extends LitElement {
 
       ${this.testResult ? html`
         ${this.testResult.success ? html`
-          <div class="alert alert-success" role="alert" aria-live="polite">
+          <div class="alert alert-success" role="alert">
             <span class="sr-only">Success:</span>
             ${this.testResult.message}
           </div>

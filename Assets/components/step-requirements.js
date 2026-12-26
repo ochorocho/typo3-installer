@@ -1,6 +1,6 @@
 import { LitElement, html } from 'lit';
 import { apiClient } from '../api/client.js';
-import { emit } from './ui/shared-styles.js';
+import { announce, emit } from './ui/shared-styles.js';
 import './ui/php-version-warning.js';
 import './ui/section-error.js';
 import './ui/step-actions.js';
@@ -101,6 +101,9 @@ export class StepRequirements extends LitElement {
         packages: { ...this.state.packages, validated: true },
         phpDetection: this.phpDetection
       });
+
+      const { passed, failed, warning } = this._getSummary();
+      announce(this, `Requirements checked: ${passed} passed, ${failed} failed, ${warning} with a warning`);
     } catch (error) {
       this.error = {
         message: error.getUserMessage?.() || error.message || 'Failed to check requirements',
