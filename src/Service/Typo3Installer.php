@@ -134,6 +134,8 @@ class Typo3Installer
      */
     private function waitForProcess(Process $process, callable $emit): void
     {
+        // Don't pass the variables of the web request on, they make php-cgi run the installer again
+        $process->setEnv($process->getEnv() + CgiRuntime::getCleanEnvironment());
         $process->start();
 
         $lastActivity = microtime(true);

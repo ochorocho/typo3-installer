@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d29fe95f7446d9c46f64eec57a8c9559",
+    "content-hash": "8a3332114f251717cac08e8bd407c826",
     "packages": [
         {
             "name": "composer/semver",
@@ -513,16 +513,16 @@
         },
         {
             "name": "ochorocho/php-cli-detector",
-            "version": "dev-main",
+            "version": "0.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/ochorocho/php-cli-detector.git",
-                "reference": "2484fc0f894571c756bb9ae4cb398389c48675b6"
+                "reference": "18db1c76ec4c626671180bd8126ed6edc32895b7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/ochorocho/php-cli-detector/zipball/2484fc0f894571c756bb9ae4cb398389c48675b6",
-                "reference": "2484fc0f894571c756bb9ae4cb398389c48675b6",
+                "url": "https://api.github.com/repos/ochorocho/php-cli-detector/zipball/18db1c76ec4c626671180bd8126ed6edc32895b7",
+                "reference": "18db1c76ec4c626671180bd8126ed6edc32895b7",
                 "shasum": ""
             },
             "require": {
@@ -534,29 +534,13 @@
                 "phpstan/phpstan": "^2.0",
                 "phpunit/phpunit": "^11.0"
             },
-            "default-branch": true,
             "type": "library",
             "autoload": {
                 "psr-4": {
                     "Ochorocho\\PhpCliDetector\\": "src/"
                 }
             },
-            "autoload-dev": {
-                "psr-4": {
-                    "Ochorocho\\PhpCliDetector\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ],
-                "phpstan": [
-                    "phpstan analyse src --level=9"
-                ],
-                "cs-fixer": [
-                    "php-cs-fixer fix"
-                ]
-            },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "GPL-2.0-or-later"
             ],
@@ -574,10 +558,11 @@
                 "shared-hosting"
             ],
             "support": {
-                "source": "https://github.com/ochorocho/php-cli-detector/tree/main",
-                "issues": "https://github.com/ochorocho/php-cli-detector/issues"
+                "issues": "https://github.com/ochorocho/php-cli-detector/issues",
+                "source": "https://github.com/ochorocho/php-cli-detector/tree/0.1.0"
             },
-            "time": "2026-12-26T18:28:48+00:00"
+            "time": "2026-12-26T19:23:54+00:00",
+            "published-time": "2026-12-26T19:31:16+00:00"
         },
         {
             "name": "psr/container",
@@ -7574,9 +7559,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "ochorocho/php-cli-detector": 20
-    },
+    "stability-flags": {},
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
