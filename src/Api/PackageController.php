@@ -39,7 +39,7 @@ class PackageController extends AbstractController
     {
         $data = $this->parseJsonBody($request);
 
-        $typo3Version = '13.4';
+        $typo3Version = PackageService::MIN_TYPO3_VERSION;
         if (is_array($data) && isset($data['typo3Version']) && is_string($data['typo3Version'])) {
             $typo3Version = $data['typo3Version'];
         }
@@ -71,7 +71,6 @@ class PackageController extends AbstractController
             return $data;
         }
 
-        // todo check why this is thrown?!!
         if (!isset($data['packages']) || !is_array($data['packages'])) {
             return new JsonResponse([
                 'success' => false,
@@ -82,7 +81,7 @@ class PackageController extends AbstractController
         /** @var array<string> $packages */
         $packages = $data['packages'];
 
-        $typo3Version = '13.4';
+        $typo3Version = PackageService::MIN_TYPO3_VERSION;
         if (isset($data['typo3Version']) && is_string($data['typo3Version'])) {
             $typo3Version = $data['typo3Version'];
         }
@@ -98,7 +97,7 @@ class PackageController extends AbstractController
         }
 
         // Validate platform requirements
-        $requirements = $this->packageService->validateRequirements($packages);
+        $requirements = $this->packageService->validateRequirements($packages, $typo3Version);
 
         return $this->successResponse([
             'passed' => $requirements['passed'],

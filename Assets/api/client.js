@@ -179,7 +179,7 @@ class ApiClient {
         });
     }
 
-    async getPackages(typo3Version = '13.4') {
+    async getPackages(typo3Version) {
         return this.request('/api/packages', {
             method: 'POST',
             body: JSON.stringify({ typo3Version }),
@@ -187,7 +187,7 @@ class ApiClient {
         });
     }
 
-    async validateRequirements(packages, typo3Version = '13.4', options = {}) {
+    async validateRequirements(packages, typo3Version, options = {}) {
         return this.request('/api/validate-requirements', {
             method: 'POST',
             body: JSON.stringify({ packages, typo3Version }),
@@ -264,15 +264,23 @@ class ApiClient {
         let receivedData = false;
         let stallTimer = null;
         let fellBackToPolling = false;
+        let finished = false;
+        let closed = false;
+
+        const startPolling = () => {
+            if (fellBackToPolling || finished || closed) return;
+            fellBackToPolling = true;
+            clearTimeout(stallTimer);
+            this._pollInstallationStatus(callbacks, () => closed);
+        };
 
         // Start stall detection timer — if no SSE data arrives within
         // STALL_TIMEOUT_MS, abort the stream and fall back to polling
         stallTimer = setTimeout(() => {
             if (!receivedData && !fellBackToPolling) {
                 console.warn('SSE stall detected — falling back to polling');
-                fellBackToPolling = true;
+                startPolling();
                 controller.abort();
-                this._pollInstallationStatus(callbacks);
             }
         }, STALL_TIMEOUT_MS);
 
@@ -284,13 +292,18 @@ class ApiClient {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(config),
-        }).then(response => {
-            if (!response.ok) {
-                throw new ApiError(`Failed to start install: ${response.status}`, {
+        }).then(async response => {
+            const data = await response.json().catch(() => null);
+            // Only an answer from the installer itself means that nothing was started.
+            // After a proxy error, the installation may still be running.
+            if (!response.ok && data?.error) {
+                // Another request started the installation already, e.g. before a step change: follow it
+                if (response.status === 409 && (await this.getStatus()).running) return;
+                throw new ApiError(data.message || `Failed to start install: ${response.status}`, {
                     statusCode: response.status,
+                    notStarted: true,
                 });
             }
-            return response.json().catch(() => ({}));
         }).then(() => fetch(streamUrl, {
             method: 'GET',
             headers: { 'Accept': 'text/event-stream' },
@@ -306,6 +319,8 @@ class ApiClient {
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let buffer = '';
+            // Kept across chunks, because one can end between the lines of an event
+            let currentEvent = null;
 
             try {
                 while (true) {
@@ -325,13 +340,15 @@ class ApiClient {
                     const lines = buffer.split('\n');
                     buffer = done ? '' : (lines.pop() || ''); // Process all lines on done
 
-                    let currentEvent = null;
                     for (const line of lines) {
                         if (line.startsWith('event: ')) {
                             currentEvent = line.substring(7).trim();
                         } else if (line.startsWith('data: ') && currentEvent) {
                             try {
                                 const data = JSON.parse(line.substring(6));
+                                if (currentEvent === 'complete' || currentEvent === 'error') {
+                                    finished = true;
+                                }
                                 this._handleSseEvent(currentEvent, data, callbacks);
                             } catch (parseError) {
                                 console.warn('Failed to parse SSE data:', line);
@@ -342,6 +359,8 @@ class ApiClient {
 
                     if (done) break;
                 }
+                // The stream can end early, e.g. if a proxy closes it
+                startPolling();
             } catch (error) {
                 if (error.name !== 'AbortError') {
                     clearTimeout(stallTimer);
@@ -351,11 +370,8 @@ class ApiClient {
                     // keeps running on the server thanks to ignore_user_abort(true),
                     // and the status file is still being updated — so fall back to
                     // polling and let the user see completion instead of a failure.
-                    if (!fellBackToPolling) {
-                        console.warn('SSE connection dropped mid-stream — falling back to polling:', error.message);
-                        fellBackToPolling = true;
-                        this._pollInstallationStatus(callbacks);
-                    }
+                    console.warn('SSE connection dropped mid-stream — falling back to polling:', error.message);
+                    startPolling();
                 }
             }
         }).catch(error => {
@@ -363,14 +379,19 @@ class ApiClient {
             if (fellBackToPolling) return;
             clearTimeout(stallTimer);
             if (error.name === 'AbortError') return;
+            if (error.details?.notStarted) {
+                finished = true;
+                if (callbacks.onError) callbacks.onError(error);
+                return;
+            }
             // Same mid-stream fallback as above, in case the fetch promise itself rejects.
             console.warn('SSE fetch rejected — falling back to polling:', error.message);
-            fellBackToPolling = true;
-            this._pollInstallationStatus(callbacks);
+            startPolling();
         });
 
         return {
             close: () => {
+                closed = true;
                 clearTimeout(stallTimer);
                 controller.abort();
             },
@@ -383,7 +404,7 @@ class ApiClient {
      * Maps status data to the same callback interface as SSE streaming.
      * @private
      */
-    _pollInstallationStatus(callbacks) {
+    _pollInstallationStatus(callbacks, isClosed = () => false) {
         const POLL_INTERVAL_MS = 1500;
         const STALL_TIMEOUT_MS = 120000; // 120s without progress change = stalled
         let lastStep = null;
@@ -393,6 +414,7 @@ class ApiClient {
         const poll = async () => {
             try {
                 const status = await this.getStatus();
+                if (isClosed()) return;
 
                 if (status.error) {
                     if (callbacks.onError) {
@@ -404,8 +426,9 @@ class ApiClient {
                     return; // Stop polling
                 }
 
-                // Stall detection: if progress hasn't changed for STALL_TIMEOUT_MS, report error
-                if (status.progress !== lastProgress) {
+                // Stall detection: a single step can take minutes on slow hosts, so
+                // only count the time without progress if nothing is running anymore
+                if (status.running || status.progress !== lastProgress) {
                     lastProgress = status.progress;
                     lastProgressChangeTime = Date.now();
                 } else if (Date.now() - lastProgressChangeTime > STALL_TIMEOUT_MS) {
@@ -419,7 +442,7 @@ class ApiClient {
                     return; // Stop polling
                 }
 
-                const step = this._mapProgressToStep(status.progress);
+                const step = status.step;
 
                 // Send step change event if step changed
                 if (step !== lastStep) {
@@ -455,6 +478,7 @@ class ApiClient {
                 // Continue polling
                 setTimeout(poll, POLL_INTERVAL_MS);
             } catch (error) {
+                if (isClosed()) return;
                 // Network errors during polling — retry silently
                 console.warn('Status poll failed, retrying...', error.message);
                 setTimeout(poll, POLL_INTERVAL_MS);
@@ -463,24 +487,6 @@ class ApiClient {
 
         // Start polling immediately
         poll();
-    }
-
-    /**
-     * Map progress percentage to step identifier.
-     * Mirrors PHP InstallController::mapProgressToStep().
-     * @private
-     */
-    _mapProgressToStep(progress) {
-        // Must stay in sync with InstallController::mapProgressToStep on the server.
-        if (progress >= 98) return 'finalize';
-        if (progress >= 95) return 'warmup';
-        if (progress >= 90) return 'cache';
-        if (progress >= 85) return 'extensions';
-        if (progress >= 80) return 'assets';
-        if (progress >= 50) return 'setup';
-        if (progress >= 20) return 'composer';
-        if (progress >= 15) return 'init';
-        return 'prepare';
     }
 
     /**

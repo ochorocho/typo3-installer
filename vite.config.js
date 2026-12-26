@@ -1,5 +1,4 @@
 import {defineConfig} from 'vite';
-import { exec } from "node:child_process";
 
 export default defineConfig({
   publicDir: false,
@@ -15,15 +14,6 @@ export default defineConfig({
         entryFileNames: 'installer.js',
         chunkFileNames: 'installer-[name].js',
         assetFileNames: 'installer.[ext]'
-      }
-    }
-  },
-  server: {
-    port: 3000,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true
       }
     }
   }

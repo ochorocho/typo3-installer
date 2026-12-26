@@ -220,38 +220,32 @@ test.describe('API: Database Connection Test', () => {
 });
 
 test.describe('API: Installation', () => {
-  test('POST /api/install - should accept valid installation config', async ({ request }) => {
-    const response = await request.post('/typo3-installer.php?route=api/install', {
-      data: {
-        typo3Version: '14.1',
-        database: {
-          driver: 'pdo_mysql',
-          host: 'db',
-          port: DB_PORT,
-          name: 'test_install',
-          user: 'db',
-          password: 'db'
-        },
-        admin: {
-          username: 'admin',
-          password: 'Test1234!',
-          email: 'admin@test.local'
-        },
-        site: {
-          name: 'Test Site',
-          baseUrl: 'https://test.local'
-        },
-        installPath: 'typo3-test-install'
-      }
-    });
+  // The package doesn't exist, so Composer stops the installation early
+  const config = {
+    packages: ['typo3/cms-does-not-exist'],
+    typo3Version: '14.2',
+    database: { driver: 'pdo_mysql', host: 'db', port: DB_PORT, name: 'test_install', user: 'db', password: 'db' },
+    admin: { username: 'admin', password: 'Test1234!', email: 'admin@test.local' },
+    site: { name: 'Test Site', baseUrl: 'https://test.local' }
+  };
 
-    // Should start installation
-    expect(response.ok()).toBeTruthy();
+  test('POST /api/install - should start once and report the error', async ({ request }) => {
+    const response = await request.post('/typo3-installer.php?route=api/install', { data: config });
+
     expect(response.status()).toBe(200);
-
     const data = await response.json();
     expect(data.success).toBe(true);
     expect(data.message).toContain('started');
+
+    // A second installation would remove the files of the first one
+    const second = await request.post('/typo3-installer.php?route=api/install', { data: config });
+    expect(second.status()).toBe(409);
+    expect((await second.json()).message).toContain('already running');
+
+    await expect.poll(async () => {
+      const status = await (await request.get('/typo3-installer.php?route=api/status')).json();
+      return status.error !== null && status.running === false;
+    }, { timeout: 45000 }).toBe(true);
   });
 
   test('should return 400 for null request data', async ({ request }) => {
@@ -265,38 +259,17 @@ test.describe('API: Installation', () => {
     expect(data.message).toContain('Invalid request data');
   });
 
-  test('should accept empty config with defaults', async ({ request }) => {
-    const response = await request.post('/typo3-installer.php?route=api/install', {
-      data: {}
-    });
+  test('should return 400 if no packages are selected', async ({ request }) => {
+    const response = await request.post('/typo3-installer.php?route=api/install', { data: {} });
 
-    // Backend accepts empty config and uses defaults from InstallationConfig::fromArray()
-    expect(response.ok()).toBeTruthy();
-    expect(response.status()).toBe(200);
+    expect(response.status()).toBe(400);
+    expect((await response.json()).message).toContain('No packages selected');
   });
 
-  test('should validate config structure', async ({ request }) => {
-    // Missing admin section
-    const response = await request.post('/typo3-installer.php?route=api/install', {
-      data: {
-        database: {
-          driver: 'pdo_mysql',
-          host: 'db',
-          port: DB_PORT,
-          name: 'test',
-          user: 'db',
-          password: 'db'
-        },
-        site: {
-          name: 'Test',
-          baseUrl: 'https://test.local'
-        }
-        // Missing admin section
-      }
-    });
+  test('should reject GET, because browsers send it without an origin', async ({ request }) => {
+    const response = await request.get('/typo3-installer.php?route=api/install');
 
-    // Should still start (will use defaults from InstallationConfig::fromArray)
-    expect(response.ok()).toBeTruthy();
+    expect(response.status()).toBe(405);
   });
 });
 

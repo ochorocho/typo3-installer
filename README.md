@@ -29,6 +29,10 @@ A self-contained single-file installer for TYPO3 CMS that works on any web hosti
 3. Access via browser: `https://your-domain.com/typo3-installer.php`
 4. Follow the installation wizard
 5. Access your TYPO3 backend when complete!
+6. Delete `typo3-installer.php` from your web server
+
+The installer refuses to run if TYPO3 is already installed. To install again,
+delete `config/system/settings.php` in the project root first.
 
 ### For Developers
 
@@ -44,7 +48,7 @@ ddev start
 
 # Install dependencies
 ddev composer install
-ddev exec "cd frontend && npm install"
+ddev npm install
 
 # Build the installer
 ddev composer run build
@@ -53,13 +57,16 @@ ddev composer run build
 #### Development Workflow
 
 ```bash
-# Build the frontend
-ddev npm run build
+# Rebuild after every change in src/ or Assets/
+ddev composer run build
 
-# Or use DDEV
-ddev start
-# Access at https://typo3-installer.ddev.site
+# Open https://typo3-installer.ddev.site/typo3-installer.php
+# Reset the installed TYPO3 and the databases
+ddev typo3:reset
 ```
+
+There is no dev server. The installation only runs from the built file, because
+it empties the directory above it.
 
 #### Build PHAR
 
@@ -67,7 +74,8 @@ ddev start
 # Build everything (frontend + PHAR)
 ddev composer run build
 
-# The output is: typo3-installer.php
+# The output is: test-installer-root/public/typo3-installer.php
+# Build with PHP 8.5 or lower, humbug/box does not support PHP 8.6 yet
 ```
 
 ## Installation Steps
@@ -85,8 +93,9 @@ ddev composer run build
 ddev composer run test:unit
 
 # E2E tests (Playwright)
-ddev composer run install:playwright  # First time only
-ddev composer run test:e2e
+ddev exec "cd tests/e2e && npm install"  # First time only
+ddev typo3:reset
+ddev playwright test --dir=tests/e2e --project=sqlite
 
 # Static analysis
 ddev composer run phpstan

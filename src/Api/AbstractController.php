@@ -33,20 +33,18 @@ abstract class AbstractController
     /**
      * Reject any state-changing request that doesn't come from a same-origin
      * browser context. Returns null when the request is allowed; a 403 JSON
-     * response otherwise. GET / HEAD requests bypass this check — browsers
-     * (legitimately) do not send `Origin` for same-origin GETs, so we cannot
-     * use it as a signal there.
+     * response otherwise. Only POST is accepted: browsers don't send `Origin`
+     * with GET, so any website could trigger an endpoint that allows it.
      *
-     * For POST and other state-changing methods, the `Origin` header MUST be
-     * present AND match the request's scheme+host. Missing Origin (typical
+     * The `Origin` header MUST be present AND match the request's scheme+host. Missing Origin (typical
      * for non-browser clients like curl) and the literal string "null"
      * (opaque origins, file://, sandboxed iframes) are both rejected — the
      * installer is only intended to be driven by its own bundled frontend.
      */
     protected function assertSameOrigin(Request $request): ?JsonResponse
     {
-        if ($request->isMethod('GET') || $request->isMethod('HEAD')) {
-            return null;
+        if (!$request->isMethod('POST')) {
+            return $this->errorResponse('Method not allowed', 405);
         }
 
         $origin = $request->headers->get('Origin');

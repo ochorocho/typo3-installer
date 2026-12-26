@@ -1,0 +1,8 @@
+parameters:
+    level: 9
+    paths:
+        - src
+    # Supported PHP versions. PHPStan does not know 8.6 yet.
+    phpVersion:
+        min: 80200
+        max: 80500

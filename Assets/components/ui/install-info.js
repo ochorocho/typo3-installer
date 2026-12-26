@@ -66,7 +66,7 @@ export class InstallInfo extends LitElement {
     if (this.error) return html`<t3-section-error title="Failed to Load Environment Info" .message=${this.error.message} .details=${this.error.details || ''} context="general"></t3-section-error>`;
     if (!this.info) return null;
 
-    const { installPath, webDir, phpVersion, phpBinary, composerPath, validation } = this.info;
+    const { installPath, webDir, phpVersion, phpBinary, validation } = this.info;
 
     return html`
       <div class="info-box">
@@ -86,10 +86,6 @@ export class InstallInfo extends LitElement {
           ${phpBinary ? html`
             <span class="info-label">PHP Binary:</span>
             <code class="info-value">${phpBinary}</code>
-          ` : ''}
-          ${composerPath ? html`
-            <span class="info-label">Composer Binary:</span>
-            <code class="info-value">${composerPath}</code>
           ` : ''}
           <span class="info-label">Browser:</span>
           <code class="info-value">${this._getBrowserInfo()}</code>

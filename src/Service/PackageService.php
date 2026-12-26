@@ -74,7 +74,7 @@ class PackageService
     /**
      * Minimum supported TYPO3 version
      */
-    private const MIN_TYPO3_VERSION = '14.2';
+    public const MIN_TYPO3_VERSION = '14.2';
 
     /**
      * Packagist API base URL
@@ -114,7 +114,7 @@ class PackageService
     }
 
     /**
-     * Get available TYPO3 versions (13.4 and above)
+     * Get available TYPO3 versions, starting with MIN_TYPO3_VERSION
      *
      * @return array<array{version: string, latest: string}>
      */
@@ -152,7 +152,7 @@ class PackageService
                     continue;
                 }
 
-                // Parse version (e.g., "v13.4.0", "v13.4.10", "13.4.0")
+                // Parse version (e.g., "v14.2.0" or "14.2.0")
                 if (!preg_match('/^v?(\d+)\.(\d+)\.(\d+)$/', $versionStr, $matches)) {
                     continue;
                 }
@@ -202,7 +202,7 @@ class PackageService
         } catch (\Throwable $e) {
             // Fallback to known versions
             $versions = [
-                ['version' => '13.4', 'latest' => '13.4.0'],
+                ['version' => self::MIN_TYPO3_VERSION, 'latest' => self::MIN_TYPO3_VERSION . '.0'],
             ];
         }
 
@@ -218,7 +218,7 @@ class PackageService
      *
      * @return array<string, array{name: string, description: string, required: bool}>
      */
-    public function getAvailablePackages(string $typo3Version = '13.4'): array
+    public function getAvailablePackages(string $typo3Version = self::MIN_TYPO3_VERSION): array
     {
         if (isset($this->cachedPackages[$typo3Version])) {
             return $this->cachedPackages[$typo3Version];
@@ -704,7 +704,7 @@ class PackageService
      * @param array<string> $packages List of package names to validate
      * @return array{passed: bool, requirements: array<array{title: string, description: string, status: string}>}
      */
-    public function validateRequirements(array $packages, string $typo3Version = '13.4'): array
+    public function validateRequirements(array $packages, string $typo3Version = self::MIN_TYPO3_VERSION): array
     {
         $platform = $this->getPlatformInfo();
         $requirements = [];
@@ -867,7 +867,7 @@ class PackageService
      * @param array<string> $packages
      * @return array{valid: bool, errors: array<string>}
      */
-    public function validatePackageSelection(array $packages, string $typo3Version = '13.4'): array
+    public function validatePackageSelection(array $packages, string $typo3Version = self::MIN_TYPO3_VERSION): array
     {
         $errors = [];
         $allPackages = $this->getAllPackageNames($typo3Version);
@@ -898,7 +898,7 @@ class PackageService
      *
      * @return array<string>
      */
-    private function getAllPackageNames(string $typo3Version = '13.4'): array
+    private function getAllPackageNames(string $typo3Version = self::MIN_TYPO3_VERSION): array
     {
         return array_keys($this->getAvailablePackages($typo3Version));
     }
