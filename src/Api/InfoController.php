@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Api;
 
+use Ochorocho\PhpCliDetector\PhpCliDetector;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use TYPO3\Installer\Service\InstallationInfoService;
-use TYPO3\Installer\Service\PhpBinaryDetector;
 
 /**
  * Controller for installation info endpoint
@@ -16,14 +16,14 @@ use TYPO3\Installer\Service\PhpBinaryDetector;
 class InfoController extends AbstractController
 {
     private InstallationInfoService $infoService;
-    private PhpBinaryDetector $phpDetector;
+    private PhpCliDetector $phpDetector;
 
     public function __construct(
         ?InstallationInfoService $infoService = null,
-        ?PhpBinaryDetector $phpDetector = null
+        ?PhpCliDetector $phpDetector = null
     ) {
         $this->infoService = $infoService ?? new InstallationInfoService();
-        $this->phpDetector = $phpDetector ?? new PhpBinaryDetector();
+        $this->phpDetector = $phpDetector ?? new PhpCliDetector();
     }
 
     public function getInfo(Request $request): JsonResponse
@@ -38,10 +38,10 @@ class InfoController extends AbstractController
             'isRunningFromPhar' => $info['isRunningFromPhar'],
             'composerPath' => $info['composerPath'],
             'validation' => $info['validation'],
-            'phpVersion' => $phpDetection['fpmVersion'],
-            'cliVersion' => $phpDetection['cliVersion'],
-            'phpBinary' => $phpDetection['cliBinary'],
-            'phpMismatch' => $phpDetection['mismatch'],
+            'phpVersion' => $phpDetection->fpmVersion,
+            'cliVersion' => $phpDetection->cliVersion,
+            'phpBinary' => $phpDetection->cliBinary,
+            'phpMismatch' => $phpDetection->mismatch,
         ]);
     }
 

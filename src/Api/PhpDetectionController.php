@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Api;
 
+use Ochorocho\PhpCliDetector\PhpCliDetector;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use TYPO3\Installer\Service\InstallationInfoService;
-use TYPO3\Installer\Service\PhpBinaryDetector;
 
 /**
  * Controller for PHP version detection and validation
  */
 class PhpDetectionController extends AbstractController
 {
-    private PhpBinaryDetector $detector;
+    private PhpCliDetector $detector;
     private InstallationInfoService $installationInfo;
 
     public function __construct(
-        ?PhpBinaryDetector $detector = null,
+        ?PhpCliDetector $detector = null,
         ?InstallationInfoService $installationInfo = null
     ) {
-        $this->detector = $detector ?? new PhpBinaryDetector();
+        $this->detector = $detector ?? new PhpCliDetector();
         $this->installationInfo = $installationInfo ?? new InstallationInfoService();
     }
 
@@ -49,14 +49,7 @@ class PhpDetectionController extends AbstractController
         $composerPath = $this->resolveComposerPath();
         $result = $this->detector->detect($composerPath);
 
-        return $this->successResponse([
-            'fpmVersion' => $result['fpmVersion'],
-            'cliBinary' => $result['cliBinary'],
-            'cliVersion' => $result['cliVersion'],
-            'mismatch' => $result['mismatch'],
-            'detectionMethod' => $result['detectionMethod'],
-            'availableVersions' => $result['availableVersions'],
-        ]);
+        return $this->successResponse($result->toArray());
     }
 
     /**

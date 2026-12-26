@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Service;
 
+use Ochorocho\PhpCliDetector\CgiRuntime;
+use Ochorocho\PhpCliDetector\SapiDetector;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 use TYPO3\Installer\Model\InstallationConfig;
@@ -327,7 +329,8 @@ class Typo3Installer
         $phpBinary = $config->phpBinary ?? 'php';
 
         // Detect CGI SAPI upfront so all sub-methods can use the cached result
-        if ($this->detectCgiSapi($phpBinary)) {
+        $this->isCgiBinary = (new SapiDetector())->isCgi($phpBinary);
+        if ($this->isCgiBinary) {
             if ($outputCallback !== null) {
                 $outputCallback('[INFO] Detected CGI SAPI for PHP binary — using CGI wrapper mode');
             }
@@ -857,105 +860,6 @@ PHP;
     }
 
     /**
-     * Detect if a PHP binary uses a CGI SAPI (not CLI)
-     *
-     * Caches the result in $this->isCgiBinary for the duration of the install run.
-     */
-    public function detectCgiSapi(string $phpBinary): bool
-    {
-        if ($this->isCgiBinary !== null) {
-            return $this->isCgiBinary;
-        }
-
-        try {
-            $process = new Process(
-                [$phpBinary, '-r', 'echo php_sapi_name();'],
-                null,
-                null,
-                null,
-                5
-            );
-            $process->run();
-
-            if (!$process->isSuccessful()) {
-                $this->isCgiBinary = false;
-                return false;
-            }
-
-            $output = $this->stripCgiHeaders($process->getOutput());
-            $sapi = trim($output);
-
-            $this->isCgiBinary = ($sapi !== '' && $sapi !== 'cli' && $sapi !== 'phpdbg');
-            return $this->isCgiBinary;
-        } catch (\Throwable $e) {
-            $this->isCgiBinary = false;
-            return false;
-        }
-    }
-
-    /**
-     * Strip CGI headers from output
-     *
-     * CGI binaries prepend HTTP headers (e.g., "Content-type: text/html; charset=UTF-8")
-     * followed by a blank line before the actual script output.
-     */
-    public function stripCgiHeaders(string $output): string
-    {
-        // Check if output starts with an HTTP header pattern (e.g., "Header-Name: value")
-        if (preg_match('/^[A-Za-z][A-Za-z0-9-]*:\s/', $output)) {
-            // Find the first blank line (double newline) that separates headers from body
-            $pos = strpos($output, "\r\n\r\n");
-            if ($pos !== false) {
-                return substr($output, $pos + 4);
-            }
-            $pos = strpos($output, "\n\n");
-            if ($pos !== false) {
-                return substr($output, $pos + 2);
-            }
-        }
-
-        return $output;
-    }
-
-    /**
-     * Create a temporary PHP wrapper script for CGI mode
-     *
-     * The wrapper sets $_SERVER['argv']/$_SERVER['argc'] manually (since
-     * register_argc_argv is disabled) and then requires the target script.
-     *
-     * @param array<string> $argv The argument values to inject
-     */
-    public function createCgiWrapperScript(string $targetScript, array $argv): string
-    {
-        $escapedArgv = var_export($argv, true);
-        $escapedTarget = var_export($targetScript, true);
-
-        $script = <<<PHP
-<?php
-// CGI wrapper: inject argv/argc and require target script
-\$_SERVER['argv'] = {$escapedArgv};
-\$_SERVER['argc'] = count(\$_SERVER['argv']);
-\$GLOBALS['argv'] = \$_SERVER['argv'];
-\$GLOBALS['argc'] = \$_SERVER['argc'];
-require {$escapedTarget};
-PHP;
-
-        $tempFile = tempnam(sys_get_temp_dir(), 'typo3-cgi-wrapper-');
-        if ($tempFile === false) {
-            throw new \RuntimeException('Failed to create temporary CGI wrapper script');
-        }
-
-        // Tighten permissions immediately. The wrapper holds the absolute
-        // install path and the full argv (which for the `setup` command
-        // includes the admin/DB credentials), so on shared hosts with a
-        // shared /tmp another tenant could otherwise read it.
-        @chmod($tempFile, 0600);
-
-        file_put_contents($tempFile, $script);
-        return $tempFile;
-    }
-
-    /**
      * Run a PHP script via CGI wrapper
      *
      * Creates a wrapper that injects argv/argc, runs it with register_argc_argv=0
@@ -973,11 +877,11 @@ PHP;
         ?array $env = null,
         ?callable $outputCallback = null
     ): void {
-        $wrapperPath = $this->createCgiWrapperScript($targetScript, $argv);
+        $wrapperPath = CgiRuntime::createWrapperScript($targetScript, $argv);
 
         try {
             $process = new Process(
-                [$phpBinary, '-d', 'register_argc_argv=0', '-d', 'default_mimetype=', '-d', 'html_errors=0', $wrapperPath],
+                CgiRuntime::buildCommand($phpBinary, $wrapperPath),
                 $cwd,
                 $env,
                 null,
@@ -988,7 +892,7 @@ PHP;
                 if ($outputCallback === null || $buffer === '') {
                     return;
                 }
-                $buffer = $this->stripCgiHeaders($buffer);
+                $buffer = CgiRuntime::stripHeaders($buffer);
                 foreach (explode("\n", $buffer) as $line) {
                     $line = trim($line);
                     if ($line !== '' && !str_contains($line, self::COMPOSER_SAPI_WARNING)) {
@@ -999,8 +903,8 @@ PHP;
             $this->waitForProcess($process, $emitLines);
 
             if (!$process->isSuccessful()) {
-                $errorOutput = $this->stripCgiHeaders($process->getErrorOutput());
-                $standardOutput = $this->stripCgiHeaders($process->getOutput());
+                $errorOutput = CgiRuntime::stripHeaders($process->getErrorOutput());
+                $standardOutput = CgiRuntime::stripHeaders($process->getOutput());
                 $combinedOutput = trim($errorOutput . "\n" . $standardOutput);
 
                 throw new \RuntimeException(
