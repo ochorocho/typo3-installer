@@ -13,6 +13,9 @@ use TYPO3\Installer\Api\InstallController;
 use TYPO3\Installer\Api\PackageController;
 use TYPO3\Installer\Api\PhpDetectionController;
 use TYPO3\Installer\Api\RequirementsCheckController;
+use TYPO3\Installer\Service\PackageService;
+use TYPO3\Installer\Service\PackagistClient;
+use TYPO3\Installer\Service\PlatformRequirements;
 
 /**
  * Main application class that handles routing and request dispatching
@@ -28,10 +31,13 @@ class Application
 
     public function __construct()
     {
-        $this->requirementsController = new RequirementsCheckController();
+        $packagist = new PackagistClient();
+        $packageService = new PackageService($packagist);
+        $platformRequirements = new PlatformRequirements($packagist);
+        $this->requirementsController = new RequirementsCheckController($packageService, $platformRequirements);
         $this->databaseController = new DatabaseController();
         $this->installController = new InstallController();
-        $this->packageController = new PackageController();
+        $this->packageController = new PackageController($packageService, $platformRequirements);
         $this->infoController = new InfoController();
         $this->phpDetectionController = new PhpDetectionController();
     }

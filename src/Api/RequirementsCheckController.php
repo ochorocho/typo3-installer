@@ -6,23 +6,24 @@ namespace TYPO3\Installer\Api;
 
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use TYPO3\Installer\Service\RequirementsChecker;
+use TYPO3\Installer\Service\PackageService;
+use TYPO3\Installer\Service\PlatformRequirements;
 
 /**
- * Controller for checking system requirements
+ * Checks the system requirements for the default packages
  */
 class RequirementsCheckController extends AbstractController
 {
-    private RequirementsChecker $checker;
-
-    public function __construct(?RequirementsChecker $checker = null)
-    {
-        $this->checker = $checker ?? new RequirementsChecker();
-    }
+    public function __construct(
+        private readonly PackageService $packageService = new PackageService(),
+        private readonly PlatformRequirements $platformRequirements = new PlatformRequirements()
+    ) {}
 
     public function check(Request $request): JsonResponse
     {
-        $requirements = $this->checker->check();
+        $packages = [...$this->packageService->getRequiredPackages(), ...$this->packageService->getRecommendedPackages()];
+        $requirements = $this->platformRequirements->validate($packages)['requirements'];
+        $requirements[] = $this->platformRequirements->checkFilePermissions();
 
         return $this->successResponse(['requirements' => $requirements]);
     }
