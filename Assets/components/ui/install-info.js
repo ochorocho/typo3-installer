@@ -97,15 +97,16 @@ export class InstallInfo extends LitElement {
         ` : ''}
 
         <div class="collapsible">
-          <div class="collapsible-header ${this._phpInfoExpanded ? 'expanded' : ''}" @click=${this._togglePhpInfo}>
+          <button type="button" class="collapsible-header ${this._phpInfoExpanded ? 'expanded' : ''}"
+            aria-expanded=${this._phpInfoExpanded ? 'true' : 'false'} aria-controls="phpinfo-content" @click=${this._togglePhpInfo}>
             <t3-icon identifier="${this._phpInfoExpanded ? 'actions-caret-down' : 'actions-caret-end'}" size="small"></t3-icon>
             <span>PHP Information</span>
-          </div>
-          <div class="collapsible-content ${this._phpInfoExpanded ? 'expanded' : ''}">
+          </button>
+          <div id="phpinfo-content" class="collapsible-content ${this._phpInfoExpanded ? 'expanded' : ''}">
             ${this._phpInfoLoading ? html`
               <div class="phpinfo-loading">Loading PHP information...</div>
             ` : this._phpInfoHtml ? html`
-              <iframe class="phpinfo-frame" sandbox="allow-same-origin" srcdoc=${this._phpInfoHtml}></iframe>
+              <iframe class="phpinfo-frame" title="PHP Information" sandbox="allow-same-origin" srcdoc=${this._phpInfoHtml}></iframe>
             ` : ''}
           </div>
         </div>

@@ -80,9 +80,9 @@ export class PhpVersionWarning extends LitElement {
     const fpmMajorMinor = this._extractMajorMinor(this.phpDetection.fpmVersion);
 
     return html`
-      <div class="php-version-warning" role="alert">
+      <div class="php-version-warning">
         <h3>PHP Version Mismatch Detected</h3>
-        <div class="php-version-info">
+        <div class="php-version-info" role="alert">
           <p>
             Your web server is running <strong>PHP ${this.phpDetection.fpmVersion}</strong> (expected),
             but the detected CLI PHP is <strong>PHP ${this.phpDetection.cliVersion || 'unknown'}</strong> (actual).
@@ -119,6 +119,7 @@ export class PhpVersionWarning extends LitElement {
           <button
             type="button"
             class="custom-binary-toggle"
+            aria-expanded=${this.showCustomInput ? 'true' : 'false'}
             @click=${this._handleToggleCustomInput}
           >
             ${this.showCustomInput ? 'Hide custom path input' : 'Enter custom PHP path'}
@@ -143,6 +144,7 @@ export class PhpVersionWarning extends LitElement {
                   ${this.validatingBinary ? html`<ui-spinner size="small"></ui-spinner>` : 'Validate'}
                 </button>
               </div>
+              <div role="status">
               ${this.phpDetection.customBinaryValid === true ? html`
                 <div class="validation-result success">
                   Valid PHP ${this.phpDetection.customBinaryVersion}
@@ -162,6 +164,7 @@ export class PhpVersionWarning extends LitElement {
                   ` : ''}
                 </div>
               ` : ''}
+              </div>
             </div>
           ` : ''}
         </div>

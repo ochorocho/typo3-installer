@@ -63,8 +63,13 @@ textarea {
 
 /* Focus visible styles for keyboard navigation */
 :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* Only focused by scripts to move the reading position */
+[tabindex="-1"]:focus {
+  outline: none;
 }
 
 /* Remove default focus for mouse users */
@@ -130,7 +135,6 @@ textarea {
   color: var(--color-input-text);
 
   &:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(255, 135, 0);
+    outline: 2px solid var(--color-focus);
   }
 }

@@ -1,7 +1,8 @@
-import { LitElement, html } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { ContextProvider } from '@lit/context';
 import { installerContext, initialState, STEPS } from '../context/installer-context.js';
 import { isStepComplete, canStartInstallation } from '../utils/index.js';
+import { focusHeading } from './ui/shared-styles.js';
 import './ui/theme-toggle.js';
 import './ui/t3-icon.js'
 
@@ -13,13 +14,15 @@ export class InstallerApp extends LitElement {
 
   static properties = {
     state: { type: Object },
-    invalidSteps: { type: Array }
+    invalidSteps: { type: Array },
+    announcement: { type: String }
   };
 
   constructor() {
     super();
     this.state = this._loadState();
     this.invalidSteps = [];
+    this.announcement = '';
     new ContextProvider(this, { context: installerContext, initialValue: this.state });
   }
 
@@ -64,6 +67,7 @@ export class InstallerApp extends LitElement {
     this.addEventListener('previous-step', this._handlePreviousStep);
     this.addEventListener('validation-failed', this._handleValidationFailed);
     this.addEventListener('navigate-to-step', this._handleNavigateToStep);
+    this.addEventListener('announce', this._handleAnnounce);
   }
 
   disconnectedCallback() {
@@ -73,7 +77,28 @@ export class InstallerApp extends LitElement {
     this.removeEventListener('previous-step', this._handlePreviousStep);
     this.removeEventListener('validation-failed', this._handleValidationFailed);
     this.removeEventListener('navigate-to-step', this._handleNavigateToStep);
+    this.removeEventListener('announce', this._handleAnnounce);
   }
+
+  updated() {
+    const { currentStep } = this.state;
+    if (currentStep === this._shownStep) return;
+
+    document.title = `${STEPS[currentStep].title} - TYPO3 Installer`;
+    // Not when the page loads, only if the content was replaced
+    if (this._shownStep !== undefined) {
+      this.announcement = '';
+      focusHeading(this.querySelector('.content').firstElementChild);
+    }
+    this._shownStep = currentStep;
+  }
+
+  _handleAnnounce = async (e) => {
+    // The same message is only read again if the text changed in between
+    this.announcement = '';
+    await this.updateComplete;
+    this.announcement = e.detail.message;
+  };
 
   _handleStateUpdate = (e) => {
     this.state = { ...this.state, ...e.detail };
@@ -113,9 +138,9 @@ export class InstallerApp extends LitElement {
   };
 
   _handleValidationFailed = () => {
-    // Find all incomplete steps and animate them
+    // Find all incomplete steps up to the current one and animate them
     const incompleteIndices = [];
-    for (let i = 0; i < STEPS.length - 1; i++) {
+    for (let i = 0; i <= Math.min(this.state.currentStep, STEPS.length - 2); i++) {
       if (!this._isStepComplete(i)) {
         incompleteIndices.push(i);
       }
@@ -204,6 +229,8 @@ export class InstallerApp extends LitElement {
   render() {
     return html`
       <div class="installer">
+        <h1 class="sr-only">TYPO3 Installer</h1>
+        <div class="sr-only" role="status">${this.announcement}</div>
         <div class="shadow-radius">
           <div class="header">
             <div class="header-controls">
@@ -212,7 +239,7 @@ export class InstallerApp extends LitElement {
             <t3-icon identifier="typo3-logo" size="auto"></t3-icon>
           </div>
 
-          <div class="installer-progress-bar ${this._isOnProgressStep() ? 'nav-disabled' : ''}">
+          <nav class="installer-progress-bar ${this._isOnProgressStep() ? 'nav-disabled' : ''}" aria-label="Installation steps">
             ${STEPS.map((step, index) => {
               const isActive = index === this.state.currentStep;
               const isCompleted = this._isStepComplete(index);
@@ -224,20 +251,20 @@ export class InstallerApp extends LitElement {
               const hasError = this.invalidSteps?.includes(index);
 
               return html`
-                <div
+                <button
+                  type="button"
                   class="step-indicator ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''} ${isIncomplete ? 'incomplete' : ''} ${hasError ? 'has-error' : ''}"
                   @click=${() => this._handleStepClick(index)}
-                  @keydown=${(e) => e.key === 'Enter' && this._handleStepClick(index)}
-                  role="button"
-                  tabindex="${canNavigate && !isActive ? '0' : '-1'}"
-                  aria-label="${step.title}${isCompleted ? ' - completed' : isIncomplete ? ' - incomplete' : ''}"
+                  ?disabled=${!canNavigate}
+                  aria-current=${isActive ? 'step' : nothing}
                 >
-                  <div class="step-number">${isCompleted ? '' : index + 1}</div>
-                  <div class="step-title">${step.title}</div>
-                </div>
+                  <span class="step-number" aria-hidden="true">${isCompleted ? '' : index + 1}</span>
+                  <span class="step-title" aria-hidden="true">${step.title}</span>
+                  <span class="sr-only">${step.title}${isCompleted ? ' - completed' : isIncomplete || hasError ? ' - incomplete' : ''}</span>
+                </button>
               `;
             })}
-          </div>
+          </nav>
 
           <div class="content">
             ${this._renderStepContent()}

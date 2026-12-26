@@ -1,6 +1,6 @@
 import { LitElement, html } from 'lit';
 import { apiClient } from '../api/client.js';
-import { emit } from './ui/shared-styles.js';
+import { announce, emit } from './ui/shared-styles.js';
 import './ui/install-info.js';
 import './ui/version-selector.js';
 import './ui/package-list.js';
@@ -229,6 +229,7 @@ export class StepPackages extends LitElement {
       }
 
       this._updateState();
+      announce(this, `Packages for TYPO3 ${this.selectedVersion} loaded`);
     } catch (error) {
       console.error('Failed to load packages:', error);
       this.packagesError = {

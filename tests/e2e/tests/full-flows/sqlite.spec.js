@@ -14,7 +14,7 @@ import {
  * SQLite Full Installation Flow
  *
  * Tests complete TYPO3 installation with SQLite database.
- * Includes WCAG 2.2 accessibility checks at each step (logged, not blocking).
+ * Includes WCAG 2.2 accessibility checks at each step.
  *
  * Prerequisites:
  * - DDEV environment running
@@ -23,9 +23,6 @@ import {
  */
 test.describe.serial('SQLite Full Installation Flow', () => {
   test.setTimeout(300000); // 5 minutes for full installation
-
-  // Accessibility checks log violations but don't fail tests
-  const a11yOptions = { failOnViolation: false };
 
   test.beforeAll(() => {
     resetSQLiteDatabase();
@@ -40,7 +37,7 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     // ============================================
     await page.waitForSelector('h2:has-text("Select Packages")');
     await expect(page.locator('h2')).toContainText('Select Packages');
-    await checkAccessibility(page, 'Step 1: Packages', a11yOptions);
+    await checkAccessibility(page, 'Step 1: Packages');
     await page.locator('button.btn-primary:has-text("Continue")').click();
 
     // ============================================
@@ -48,7 +45,7 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     // ============================================
     await page.waitForSelector('h2:has-text("System Requirements")');
     await page.locator('.summary').waitFor({ state: 'visible', timeout: 65000 });
-    await checkAccessibility(page, 'Step 2: Requirements', a11yOptions);
+    await checkAccessibility(page, 'Step 2: Requirements');
 
     // Verify requirements passed
     const requirementsContinue = page.locator('button.btn-primary:has-text("Continue")');
@@ -73,7 +70,7 @@ test.describe.serial('SQLite Full Installation Flow', () => {
 
     // Wait for auto-validation to complete (shows success alert)
     await page.locator('.alert-success').waitFor({ state: 'visible', timeout: 30000 });
-    await checkAccessibility(page, 'Step 3: Database', a11yOptions);
+    await checkAccessibility(page, 'Step 3: Database');
     await page.locator('button.btn-primary:has-text("Continue")').click();
 
     // ============================================
@@ -81,7 +78,7 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     // ============================================
     await page.waitForSelector('h2:has-text("Admin")');
     await fillAdminForm(page);
-    await checkAccessibility(page, 'Step 4: Admin', a11yOptions);
+    await checkAccessibility(page, 'Step 4: Admin');
     await page.locator('button.btn-primary:has-text("Continue")').click();
 
     // ============================================
@@ -89,20 +86,20 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     // ============================================
     await page.waitForSelector('h2:has-text("Site")');
     await fillSiteForm(page);
-    await checkAccessibility(page, 'Step 5: Site', a11yOptions);
+    await checkAccessibility(page, 'Step 5: Site');
     await page.locator('button:has-text("Start Installation")').click();
 
     // ============================================
     // Step 6: Installation Progress
     // ============================================
     await page.waitForSelector('h2:has-text("Installing TYPO3")');
-    await checkAccessibility(page, 'Step 6: Progress', a11yOptions);
+    await checkAccessibility(page, 'Step 6: Progress');
 
     // Wait for installation to complete (up to 5 minutes — some shared hosts
     // like Manitu run the TYPO3 `extension:setup` step quite slowly).
     await page.locator('.success-message h3:has-text("Installation Complete!")')
       .waitFor({ state: 'visible', timeout: 300000 });
-    await checkAccessibility(page, 'Step 6: Success', a11yOptions);
+    await checkAccessibility(page, 'Step 6: Success');
 
     // ============================================
     // Verify Success State

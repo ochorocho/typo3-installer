@@ -39,7 +39,7 @@ export class TerminalOutput extends LitElement {
         <div class="terminal-header">
           <span class="terminal-title">Installation Output</span>
         </div>
-        <div class="terminal-output" tabindex="0">
+        <div class="terminal-output" tabindex="0" role="region" aria-label="Installation output">
           ${this.lines.length === 0
             ? html`<div class="output-line info">Waiting for output...</div>`
             : this.lines.map(line => html`

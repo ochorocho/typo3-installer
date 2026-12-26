@@ -9,6 +9,7 @@
   --color-primary-dark: #904a00;  /* WCAG AA compliant hover for white text (6.6:1) */
   --color-primary-accessible: #a35500;  /* WCAG AA compliant for white text (5.4:1) */
   --color-secondary: #1a1a1a;
+  --color-focus: #a35500;  /* Focus outline and active text, 5.4:1 on white */
 
   /* Status Colors - TYPO3 official palette */
   --color-success: #1cb841;
@@ -31,7 +32,7 @@
   /* Input colors - always black on white for clarity */
   --color-input-bg: #ffffff;
   --color-input-text: #1a1a1a;
-  --color-input-border: var(--color-border-light);
+  --color-input-border: #8c8c8c;  /* 3:1 on the page background */
   --color-check-bg: #d4d4d4;
 
   /* Alert/message background colors */
@@ -107,6 +108,7 @@
   --color-border: #444444;
   --color-border-light: #555555;
   --color-secondary: #f0f0f0;
+  --color-focus: #ff8700;
   --shadow: 0 0 10px rgba(0, 0, 0, 0.3);
 
   /* Dark mode alert backgrounds */
@@ -128,9 +130,9 @@
   --color-success-btn: #168030;
   --color-success-btn-hover: #137526;
 
-  /* Button hover colors (slightly lighter for dark mode) */
-  --color-info-dark: #1a8cd8;
-  --color-error-dark: #d84a4a;
+  /* Button hover colors (4.5:1 with white text) */
+  --color-info-dark: #005a9e;
+  --color-error-dark: #a33232;
 
   /* Dark mode info box colors */
   --color-info-box-bg: #1a2a3d;
@@ -143,7 +145,7 @@
   /* Input colors - dark mode */
   --color-input-bg: #444444;
   --color-input-text: #ffffff;
-  --color-input-border: var(--color-border-light);
+  --color-input-border: #8c8c8c;  /* 3:1 on the page background */
 }
 
 /* Auto mode - follows system preference */
@@ -158,6 +160,7 @@
     --color-border: #444444;
     --color-border-light: #555555;
     --color-secondary: #f0f0f0;
+    --color-focus: #ff8700;
     --shadow: 0 0 10px rgba(0, 0, 0, 0.3);
 
     /* Dark mode alert backgrounds */
@@ -179,9 +182,9 @@
     /* Accessible success heading for dark mode */
     --color-success-heading: #4ec9a0;
 
-    /* Button hover colors (slightly lighter for dark mode) */
-    --color-info-dark: #1a8cd8;
-    --color-error-dark: #d84a4a;
+    /* Button hover colors (4.5:1 with white text) */
+    --color-info-dark: #005a9e;
+    --color-error-dark: #a33232;
 
     /* Dark mode info box colors */
     --color-info-box-bg: #1a2a3d;
@@ -194,6 +197,6 @@
     /* Input colors - dark mode */
     --color-input-bg: #444444;
     --color-input-text: #ffffff;
-    --color-input-border: var(--color-border-light);
+    --color-input-border: #8c8c8c;  /* 3:1 on the page background */
   }
 }

@@ -42,6 +42,75 @@ export async function navigateToDatabaseStep(page) {
   await page.waitForSelector('h2:has-text("Database Configuration")');
 }
 
+const STEP_IDS = ['packages', 'requirements', 'database', 'admin', 'site', 'install'];
+
+/** Everything the wizard needs to start the installation */
+const completeState = {
+  typo3Version: '14.3',
+  versions: [{ version: '14.3', latest: '14.3.0' }],
+  packages: {
+    available: {
+      'typo3/theme-camino': { name: 'Camino', description: 'Default theme' },
+      'typo3/cms-form': { name: 'Form', description: 'Forms for the frontend' }
+    },
+    required: ['typo3/cms-core'],
+    selected: ['typo3/cms-core', 'typo3/cms-form'],
+    validated: true
+  },
+  requirements: {
+    checked: true,
+    passed: true,
+    results: [
+      { title: 'PHP Version', description: 'PHP 8.3', status: 'passed' },
+      { title: 'PHP Extension: apcu', description: 'Recommended', status: 'warning', packages: ['typo3/cms-core'] }
+    ]
+  },
+  phpDetection: { checked: true, mismatch: false, availableVersions: [], selectedBinary: '/usr/bin/php' },
+  database: { driver: 'pdo_sqlite', host: '', port: '', name: '', user: '', password: '', tested: true, valid: true },
+  admin: { username: 'admin', password: 'SecurePass123!', email: 'admin@example.com' },
+  site: { name: 'Test', baseUrl: 'https://example.com' }
+};
+
+/**
+ * Open a step directly with a filled wizard and mocked API responses.
+ * Nothing is installed, opening "install" shows the result at once.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} stepId - One of STEP_IDS
+ * @param {Object} [state] - Overrides parts of the filled state
+ * @param {'light'|'dark'} [theme]
+ * @param {Object} [responses] - Overrides API responses, by the name of the route
+ */
+export async function openStep(page, stepId, state = {}, theme = 'light', responses = {}) {
+  const json = (data, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(data) });
+  const { requirements, phpDetection } = completeState;
+  const mocks = {
+    install: json({ success: true }),
+    'install-stream': {
+      status: 200,
+      contentType: 'text/event-stream',
+      body: `event: complete\ndata: ${JSON.stringify({ message: 'Done', backendUrl: '/typo3/' })}\n\n`
+    },
+    'delete-installer': json({ success: true }),
+    'validate-requirements': json({ passed: true, requirements: requirements.results }),
+    'detect-php': json({ success: true, fpmVersion: '8.3.0', cliVersion: '8.3.0', cliBinary: phpDetection.selectedBinary, mismatch: false, availableVersions: [] }),
+    'database-drivers': json({ drivers: [
+      { value: 'pdo_mysql', label: 'MySQL', defaultPort: 3306 },
+      { value: 'pdo_sqlite', label: 'SQLite', defaultPort: null }
+    ] }),
+    'test-database': json({ success: true, message: 'Connection successful' }),
+    ...responses
+  };
+  await page.route(/route=\/?api\//, route => {
+    const name = new URL(route.request().url()).searchParams.get('route').replace(/^\/?api\//, '');
+    return mocks[name] ? route.fulfill(mocks[name]) : route.continue();
+  });
+  await page.addInitScript(([stored, selectedTheme]) => {
+    sessionStorage.setItem('typo3-installer-state', stored);
+    localStorage.setItem('t3-installer-theme', selectedTheme);
+  }, [JSON.stringify({ ...completeState, ...state, currentStep: STEP_IDS.indexOf(stepId) }), theme]);
+  await page.goto('/typo3-installer.php', { waitUntil: 'networkidle' });
+}
+
 /**
  * Fill database form with MySQL/MariaDB credentials.
  * @param {import('@playwright/test').Page} page
@@ -185,14 +254,10 @@ export async function completeInstallationAndVerify(page) {
  * Run axe accessibility scan and check for violations.
  * @param {import('@playwright/test').Page} page
  * @param {string} stepName - Name of the current step for error reporting
- * @param {Object} [options] - Optional settings
- * @param {boolean} [options.failOnViolation=true] - Whether to fail the test on violations
  */
-export async function checkAccessibility(page, stepName, options = {}) {
-  const { failOnViolation = true } = options;
-
+export async function checkAccessibility(page, stepName) {
   const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
 
   const violations = results.violations;
@@ -206,10 +271,7 @@ export async function checkAccessibility(page, stepName, options = {}) {
     console.log(`\nAccessibility violations at ${stepName}:\n${violationSummary}\n`);
   }
 
-  // Fail test if there are any violations (unless failOnViolation is false)
-  if (failOnViolation) {
-    expect(violations, `WCAG violations found at ${stepName}`).toHaveLength(0);
-  }
+  expect(violations, `WCAG violations found at ${stepName}`).toHaveLength(0);
 
   return violations;
 }

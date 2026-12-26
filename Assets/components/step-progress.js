@@ -1,6 +1,6 @@
 import { LitElement, html } from 'lit';
 import { apiClient } from '../api/client.js';
-import { emit } from './ui/shared-styles.js';
+import { announce, emit, focusHeading } from './ui/shared-styles.js';
 import { validateInstallationConfig, getIncompleteStepDetails } from '../utils/step-validators.js';
 import './ui/section-error.js';
 import './ui/terminal-output.js';
@@ -59,6 +59,15 @@ export class StepProgress extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._closeStream();
+  }
+
+  updated(changed) {
+    if (!changed.has('tasks')) return;
+    const task = this.tasks.find(({ status }) => status === 'running');
+    if (task && task.id !== this._announcedTask) {
+      this._announcedTask = task.id;
+      announce(this, task.label);
+    }
   }
 
   _closeStream() {
@@ -121,6 +130,7 @@ export class StepProgress extends LitElement {
         this._addOutputLine(`[COMPLETE] ${data.message}`, 'success');
         this._updateTasksFromStep('finalize', true);
         this._updateInstallState({ running: false, progress: 100, currentTask: 'Installation complete', completed: true, error: null, backendUrl: data.backendUrl });
+        announce(this, 'Installation complete');
         // Explicitly clear session storage on successful completion
         try { sessionStorage.removeItem('typo3-installer-state'); } catch { /* ignore */ }
       },
@@ -186,14 +196,21 @@ export class StepProgress extends LitElement {
     }));
   }
 
-  _handleRetry() { this._startInstallation(); }
+  _handleRetry() {
+    this._startInstallation();
+    focusHeading(this);
+  }
+
   _handleGoBack() { emit(this, 'previous-step'); }
 
   async _deleteInstaller() {
+    if (this.cleanup.status === 'running') return;
     this.cleanup = { status: 'running' };
     try {
       await apiClient.deleteInstaller();
       this.cleanup = { status: 'done' };
+      await this.updateComplete;
+      this.querySelector('.installer-cleanup .alert-success')?.focus();
     } catch (error) {
       this.cleanup = { status: 'failed', message: error.message };
     }
@@ -204,10 +221,10 @@ export class StepProgress extends LitElement {
     return html`
       <div class="installer-cleanup" role="status">
         ${status === 'done' ? html`
-          <div class="alert alert-success">The installer was deleted from your server.</div>
+          <div class="alert alert-success" tabindex="-1">The installer was deleted from your server.</div>
         ` : html`
           <p>You don't need the installer anymore. It shows information about your server to everyone, so delete it now.</p>
-          <button class="btn-outline" ?disabled=${status === 'running'} @click=${this._deleteInstaller}>
+          <button class="btn-outline" aria-disabled=${status === 'running' ? 'true' : 'false'} @click=${this._deleteInstaller}>
             ${status === 'running' ? 'Deleting...' : 'Delete Installer'}
           </button>
         `}
@@ -223,6 +240,7 @@ export class StepProgress extends LitElement {
       const isValidationError = install.error.isValidationError;
       const incompleteSteps = isValidationError ? getIncompleteStepDetails(this.state) : [];
       return html`
+        <h2>TYPO3 Installation</h2>
         <t3-section-error
           title=${isValidationError ? 'Missing Configuration' : 'Installation Failed'}
           .message=${install.error.message || 'An unexpected error occurred.'}
@@ -269,8 +287,8 @@ export class StepProgress extends LitElement {
         <div class="success-message">
           <h3>Installation Complete!</h3>
           <div class="success-buttons">
-            <a href="${install.backendUrl || '/typo3'}" class="btn-success" target="_blank">Go to TYPO3 Backend</a>
-            <a href="${this.state.site?.baseUrl || '/'}" class="btn-outline" target="_blank">Go to Frontend</a>
+            <a href="${install.backendUrl || '/typo3'}" class="btn-success" target="_blank">Go to TYPO3 Backend<span class="sr-only"> (opens in a new tab)</span></a>
+            <a href="${this.state.site?.baseUrl || '/'}" class="btn-outline" target="_blank">Go to Frontend<span class="sr-only"> (opens in a new tab)</span></a>
           </div>
           ${this._renderCleanup()}
         </div>

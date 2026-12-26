@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { emit } from './shared-styles.js';
+import { announce, emit } from './shared-styles.js';
 import './spinner.js';
 
 /**
@@ -31,12 +31,17 @@ export class StepActions extends LitElement {
     this.continueVariant = 'primary';
   }
 
-  _handleContinueClick() {
-    if (!this.canContinue || this.loading) {
+  async _handleContinueClick() {
+    if (this.loading) return;
+    if (!this.canContinue) {
       // Force all fields to show validation errors
       emit(this, 'force-validate');
       // Emit event to highlight invalid steps when clicking disabled button
       emit(this, 'validation-failed');
+      announce(this, 'This step is not complete yet');
+      const step = this.parentElement;
+      await step.updateComplete;
+      step.querySelector('[aria-invalid="true"]')?.focus();
       return;
     }
     emit(this, 'next-step');
@@ -55,7 +60,7 @@ export class StepActions extends LitElement {
         <button
           class="${btnClass}"
           @click=${this._handleContinueClick}
-          ?disabled=${isDisabled}
+          aria-disabled=${isDisabled ? 'true' : 'false'}
         >
           ${this.loading ? html`<ui-spinner size="small">${this.continueText}</ui-spinner>` : html`${this.continueText}`}
         </button>
