@@ -20,7 +20,7 @@ class InstallControllerTest extends TestCase
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/installer-test-' . bin2hex(random_bytes(6));
-        mkdir($this->directory);
+        mkdir($this->directory . '/state', recursive: true);
     }
 
     protected function tearDown(): void
@@ -124,9 +124,78 @@ class InstallControllerTest extends TestCase
     {
         self::assertSame(0, $this->getStatus()['progress']);
 
-        file_put_contents($this->directory . '/status.json', '{"progress": 2');
+        file_put_contents($this->directory . '/state/status.json', '{"progress": 2');
 
         self::assertSame(0, $this->getStatus()['progress']);
+    }
+
+    #[Test]
+    public function installerAndStateAreDeletedAfterFinishedInstallation(): void
+    {
+        $installerFile = $this->createInstallerFile();
+        $this->writeStatus(['progress' => 100, 'completed' => true]);
+
+        $response = $this->deleteInstaller($installerFile);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertFileDoesNotExist($installerFile);
+        self::assertFileDoesNotExist($this->directory . '/state');
+    }
+
+    #[Test]
+    public function installerIsKeptWithoutFinishedInstallation(): void
+    {
+        $installerFile = $this->createInstallerFile();
+        self::assertSame(409, $this->deleteInstaller($installerFile)->getStatusCode());
+
+        $this->writeStatus(['progress' => 50, 'completed' => false]);
+        self::assertSame(409, $this->deleteInstaller($installerFile)->getStatusCode());
+
+        self::assertFileExists($installerFile);
+    }
+
+    #[Test]
+    public function installerIsNotDeletedByOtherWebsites(): void
+    {
+        $installerFile = $this->createInstallerFile();
+        $this->writeStatus(['progress' => 100, 'completed' => true]);
+
+        self::assertSame(403, $this->deleteInstaller($installerFile, 'https://attacker.example')->getStatusCode());
+        self::assertFileExists($installerFile);
+    }
+
+    #[Test]
+    public function stateIsKeptIfInstallerCannotBeDeleted(): void
+    {
+        $this->writeStatus(['progress' => 100, 'completed' => true]);
+
+        $response = $this->deleteInstaller($this->directory . '/missing.php');
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertStringContainsString('missing.php', (string)$response->getContent());
+        self::assertFileExists($this->directory . '/state/status.json');
+    }
+
+    private function createInstallerFile(): string
+    {
+        $file = $this->directory . '/typo3-installer.php';
+        file_put_contents($file, '');
+
+        return $file;
+    }
+
+    private function deleteInstaller(string $installerFile, string $origin = 'http://localhost'): JsonResponse
+    {
+        $infoService = $this->createStub(InstallationInfoService::class);
+        $infoService->method('getPharPath')->willReturn($installerFile);
+        $controller = new InstallController(
+            $this->createStub(Typo3Installer::class),
+            $this->directory . '/state/status.json',
+            $this->directory . '/state/log.txt',
+            $infoService
+        );
+
+        return $controller->deleteInstaller(Request::create('/', 'POST', server: ['HTTP_ORIGIN' => $origin]));
     }
 
     private function createController(bool $isPhar = true, bool $hasInstallation = false): InstallController
@@ -140,7 +209,7 @@ class InstallControllerTest extends TestCase
         $installer = $this->createMock(Typo3Installer::class);
         $installer->expects(self::never())->method('install');
 
-        return new InstallController($installer, $this->directory . '/status.json', $this->directory . '/log.txt', $infoService);
+        return new InstallController($installer, $this->directory . '/state/status.json', $this->directory . '/state/log.txt', $infoService);
     }
 
     private function install(
@@ -166,7 +235,7 @@ class InstallControllerTest extends TestCase
      */
     private function writeStatus(array $status): void
     {
-        file_put_contents($this->directory . '/status.json', json_encode($status, JSON_THROW_ON_ERROR));
+        file_put_contents($this->directory . '/state/status.json', json_encode($status, JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -174,7 +243,7 @@ class InstallControllerTest extends TestCase
      */
     private function lock()
     {
-        $handle = fopen($this->directory . '/install.lock', 'c');
+        $handle = fopen($this->directory . '/state/install.lock', 'c');
         self::assertIsResource($handle);
         self::assertTrue(flock($handle, LOCK_EX | LOCK_NB));
 

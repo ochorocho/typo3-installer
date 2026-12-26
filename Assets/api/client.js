@@ -211,6 +211,10 @@ class ApiClient {
         });
     }
 
+    async deleteInstaller() {
+        return this.request('/api/delete-installer', { method: 'POST' });
+    }
+
     async getInfo() {
         return this.request('/api/info', {
             method: 'GET'

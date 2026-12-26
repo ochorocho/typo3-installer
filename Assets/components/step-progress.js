@@ -20,7 +20,8 @@ export class StepProgress extends LitElement {
     tasks: { type: Array },
     canRetry: { type: Boolean },
     outputLines: { type: Array },
-    currentStep: { type: String }
+    currentStep: { type: String },
+    cleanup: { type: Object }
   };
 
   constructor() {
@@ -40,6 +41,7 @@ export class StepProgress extends LitElement {
     this.canRetry = false;
     this.outputLines = [];
     this.currentStep = 'prepare';
+    this.cleanup = { status: 'idle' };
   }
 
   connectedCallback() {
@@ -187,6 +189,33 @@ export class StepProgress extends LitElement {
   _handleRetry() { this._startInstallation(); }
   _handleGoBack() { emit(this, 'previous-step'); }
 
+  async _deleteInstaller() {
+    this.cleanup = { status: 'running' };
+    try {
+      await apiClient.deleteInstaller();
+      this.cleanup = { status: 'done' };
+    } catch (error) {
+      this.cleanup = { status: 'failed', message: error.message };
+    }
+  }
+
+  _renderCleanup() {
+    const { status, message } = this.cleanup;
+    return html`
+      <div class="installer-cleanup" role="status">
+        ${status === 'done' ? html`
+          <div class="alert alert-success">The installer was deleted from your server.</div>
+        ` : html`
+          <p>You don't need the installer anymore. It shows information about your server to everyone, so delete it now.</p>
+          <button class="btn-outline" ?disabled=${status === 'running'} @click=${this._deleteInstaller}>
+            ${status === 'running' ? 'Deleting...' : 'Delete Installer'}
+          </button>
+        `}
+        ${status === 'failed' ? html`<t3-section-error title="Installer Not Deleted" .message=${message}></t3-section-error>` : ''}
+      </div>
+    `;
+  }
+
   render() {
     const install = this.state?.installation || {};
 
@@ -243,6 +272,7 @@ export class StepProgress extends LitElement {
             <a href="${install.backendUrl || '/typo3'}" class="btn-success" target="_blank">Go to TYPO3 Backend</a>
             <a href="${this.state.site?.baseUrl || '/'}" class="btn-outline" target="_blank">Go to Frontend</a>
           </div>
+          ${this._renderCleanup()}
         </div>
       ` : ''}
 

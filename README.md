@@ -29,7 +29,7 @@ A self-contained single-file installer for TYPO3 CMS that works on any web hosti
 3. Access via browser: `https://your-domain.com/typo3-installer.php`
 4. Follow the installation wizard
 5. Access your TYPO3 backend when complete!
-6. Delete `typo3-installer.php` from your web server
+6. Click "Delete Installer" on the last page, or delete `typo3-installer.php` from your web server yourself
 
 The installer refuses to run if TYPO3 is already installed. To install again,
 delete `config/system/settings.php` in the project root first.
