@@ -185,6 +185,27 @@ e2e-php-85:
       junit: tests/e2e/test-results/junit.xml
     expire_in: 7 days
 
+e2e-php-86:
+  extends: .ddev-job
+  stage: test
+  needs: [build-phar]
+  timeout: 60 minutes
+  script:
+    - ddev config --auto --php-version=8.6 --omit-containers=db
+    - rm -Rf .ddev/docker-compose.postgres.yaml
+    - ddev start
+    - ddev exec "cd tests/e2e/ && npm install"
+    - ddev playwright test --dir=tests/e2e --project=sqlite
+  artifacts:
+    when: always
+    name: e2e-php86-results
+    paths:
+      - tests/e2e/playwright-report/
+      - tests/e2e/test-results/
+    reports:
+      junit: tests/e2e/test-results/junit.xml
+    expire_in: 7 days
+
 # =============================================================================
 # DEPLOY + LIVE E2E — deploy to real webspaces and test remotely
 # =============================================================================
