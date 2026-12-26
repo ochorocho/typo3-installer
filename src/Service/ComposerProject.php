@@ -105,6 +105,8 @@ class ComposerProject
         $this->runner->run($this->getComposerPath(), $arguments, [
             'COMPOSER_HOME' => $this->infoService->getStateDirectory() . '/composer-home',
             'COMPOSER' => $this->directory . '/composer.json',
+            // Composer would run the TYPO3 CLI with the PHP binary it finds, which may be the wrong one
+            'TYPO3_SKIP_ASSET_PUBLISH' => '1',
         ], 'Composer command');
     }
 

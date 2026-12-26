@@ -61,11 +61,11 @@ class Typo3Installer
         $this->setupTypo3($config, $installDir, $runner);
         $this->writeAdditionalConfiguration($config->site->baseUrl, $installDir, $runner);
 
-        // "composer require" published the assets already. Publishing them again
-        // fails if the directory exists.
         $progressCallback(80, 'Publishing assets');
-        $this->filesystem->remove($assetsDir);
         $composer->dumpAutoload();
+        // The setup published the assets already, and publishing fails if they exist
+        $this->filesystem->remove($assetsDir);
+        $this->runTypo3($runner, $installDir, 'asset:publish');
         $this->resolveAssetSymlinks($assetsDir);
 
         $progressCallback(85, 'Setting up extensions');
