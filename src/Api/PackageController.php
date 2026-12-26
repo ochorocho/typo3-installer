@@ -7,18 +7,17 @@ namespace TYPO3\Installer\Api;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use TYPO3\Installer\Service\PackageService;
+use TYPO3\Installer\Service\PlatformRequirements;
 
 /**
  * API Controller for package management
  */
 class PackageController extends AbstractController
 {
-    private PackageService $packageService;
-
-    public function __construct(?PackageService $packageService = null)
-    {
-        $this->packageService = $packageService ?? new PackageService();
-    }
+    public function __construct(
+        private readonly PackageService $packageService = new PackageService(),
+        private readonly PlatformRequirements $platformRequirements = new PlatformRequirements()
+    ) {}
 
     /**
      * Get available TYPO3 versions
@@ -97,7 +96,7 @@ class PackageController extends AbstractController
         }
 
         // Validate platform requirements
-        $requirements = $this->packageService->validateRequirements($packages, $typo3Version);
+        $requirements = $this->platformRequirements->validate($packages, $typo3Version);
 
         return $this->successResponse([
             'passed' => $requirements['passed'],

@@ -9,20 +9,22 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use TYPO3\Installer\Api\PackageController;
 use TYPO3\Installer\Service\PackageService;
+use TYPO3\Installer\Service\PlatformRequirements;
 
 class PackageControllerTest extends TestCase
 {
     #[Test]
     public function requirementsAreCheckedForTheSelectedVersion(): void
     {
-        $packageService = $this->createMock(PackageService::class);
+        $packageService = $this->createStub(PackageService::class);
         $packageService->method('validatePackageSelection')->willReturn(['valid' => true, 'errors' => []]);
-        $packageService->expects(self::once())
-            ->method('validateRequirements')
+        $platformRequirements = $this->createMock(PlatformRequirements::class);
+        $platformRequirements->expects(self::once())
+            ->method('validate')
             ->with(['typo3/cms-core'], '14.3')
             ->willReturn(['passed' => true, 'requirements' => []]);
 
-        $response = (new PackageController($packageService))->validateRequirements(Request::create(
+        $response = (new PackageController($packageService, $platformRequirements))->validateRequirements(Request::create(
             '/',
             'POST',
             server: ['HTTP_ORIGIN' => 'http://localhost'],

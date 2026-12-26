@@ -40,7 +40,6 @@ class InstallationConfigTest extends TestCase
             ],
             'packages' => ['typo3/cms-core', 'typo3/cms-backend'],
             'typo3Version' => '13.4',
-            'installPath' => '/var/www/typo3',
         ];
 
         $config = InstallationConfig::fromArray($data);
@@ -61,7 +60,6 @@ class InstallationConfigTest extends TestCase
 
         $this->assertSame(['typo3/cms-core', 'typo3/cms-backend'], $config->packages);
         $this->assertSame('13.4', $config->typo3Version);
-        $this->assertSame('/var/www/typo3', $config->installPath);
     }
 
     #[Test]
@@ -85,7 +83,6 @@ class InstallationConfigTest extends TestCase
 
         $this->assertSame([], $config->packages);
         $this->assertSame('14.2', $config->typo3Version);
-        $this->assertSame('typo3-test-install', $config->installPath);
     }
 
     #[Test]
@@ -162,16 +159,6 @@ class InstallationConfigTest extends TestCase
         ]);
 
         $this->assertSame('13.4', $config->typo3Version);
-    }
-
-    #[Test]
-    public function installationConfigFromArrayHandlesInvalidInstallPath(): void
-    {
-        $config = InstallationConfig::fromArray([
-            'installPath' => ['array'],
-        ]);
-
-        $this->assertSame('typo3-test-install', $config->installPath);
     }
 
     #[Test]

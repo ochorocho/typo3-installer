@@ -34,7 +34,6 @@ class InstallationConfig
         public readonly SiteConfig $site,
         public readonly array $packages,
         public readonly string $typo3Version = PackageService::MIN_TYPO3_VERSION,
-        public readonly string $installPath = 'typo3-test-install',
         public readonly ?string $phpBinary = null
     ) {}
 
@@ -66,8 +65,6 @@ class InstallationConfig
             }
         }
 
-        $installPath = trimmedString($data, 'installPath', 'typo3-test-install');
-
         // Extract phpBinary if provided (trimmed; null when absent or empty)
         $phpBinary = null;
         if (isset($data['phpBinary']) && is_string($data['phpBinary'])) {
@@ -83,7 +80,6 @@ class InstallationConfig
             SiteConfig::fromArray($site),
             $packages,
             $typo3Version,
-            $installPath,
             $phpBinary
         );
     }
