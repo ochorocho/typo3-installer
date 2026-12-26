@@ -36,7 +36,6 @@ class InfoController extends AbstractController
             'webDir' => $info['webDir'],
             'pharPath' => $info['pharPath'],
             'isRunningFromPhar' => $info['isRunningFromPhar'],
-            'composerPath' => $info['composerPath'],
             'validation' => $info['validation'],
             'phpVersion' => $phpDetection->fpmVersion,
             'cliVersion' => $phpDetection->cliVersion,

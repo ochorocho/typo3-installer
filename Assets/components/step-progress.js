@@ -112,12 +112,12 @@ export class StepProgress extends LitElement {
       },
       onProgress: (data) => {
         this._updateInstallState({ running: true, progress: data.progress, currentTask: data.task, completed: false, error: null });
-        this._updateTasksFromProgress(data.progress);
+        this._updateTasksFromStep(data.step, data.progress >= 100);
       },
       onOutput: (data) => this._addOutputLine(data.line),
       onComplete: (data) => {
         this._addOutputLine(`[COMPLETE] ${data.message}`, 'success');
-        this._updateTaskStatus('finalize', 'completed');
+        this._updateTasksFromStep('finalize', true);
         this._updateInstallState({ running: false, progress: 100, currentTask: 'Installation complete', completed: true, error: null, backendUrl: data.backendUrl });
         // Explicitly clear session storage on successful completion
         try { sessionStorage.removeItem('typo3-installer-state'); } catch { /* ignore */ }
@@ -133,7 +133,7 @@ export class StepProgress extends LitElement {
   _buildConfig() {
     return {
       packages: this.state.packages.selected,
-      typo3Version: this.state.typo3Version || '13.4',
+      typo3Version: this.state.typo3Version,
       database: {
         driver: this.state.database.driver,
         host: this.state.database.host,
@@ -174,20 +174,14 @@ export class StepProgress extends LitElement {
     this.tasks = this.tasks.map(t => t.id === taskId ? { ...t, status } : t);
   }
 
-  _updateTasksFromProgress(progress) {
-    const thresholds = [
-      { id: 'prepare', min: 0, max: 15 }, { id: 'init', min: 15, max: 20 },
-      { id: 'composer', min: 20, max: 50 }, { id: 'setup', min: 50, max: 80 },
-      { id: 'assets', min: 80, max: 85 }, { id: 'extensions', min: 85, max: 90 },
-      { id: 'cache', min: 90, max: 95 }, { id: 'warmup', min: 95, max: 98 },
-      { id: 'finalize', min: 98, max: 100 }
-    ];
-    this.tasks = this.tasks.map(task => {
-      const t = thresholds.find(th => th.id === task.id);
-      if (!t) return task;
-      const status = progress >= t.max ? 'completed' : progress >= t.min ? 'running' : 'pending';
-      return { ...task, status };
-    });
+  /** Tasks before the current step are done, the tasks after it are pending */
+  _updateTasksFromStep(step, completed = false) {
+    const current = this.tasks.findIndex(task => task.id === step);
+    if (current === -1) return;
+    this.tasks = this.tasks.map((task, index) => ({
+      ...task,
+      status: completed || index < current ? 'completed' : index === current ? 'running' : 'pending'
+    }));
   }
 
   _handleRetry() { this._startInstallation(); }

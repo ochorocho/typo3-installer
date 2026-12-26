@@ -53,7 +53,7 @@ class DatabaseTester
 
             // Verify the database is empty (TYPO3 requires a fresh database)
             $tableCountQuery = match ($driver) {
-                'pdo_mysql' => 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()',
+                'mysqli', 'pdo_mysql' => 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()',
                 'pdo_pgsql' => "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'",
                 'pdo_sqlite' => "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
                 default => null,

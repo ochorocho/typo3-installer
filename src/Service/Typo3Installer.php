@@ -21,9 +21,9 @@ class Typo3Installer
     private const DEFAULT_DIR_PERMISSIONS = 0755;
 
     /**
-     * Process timeout for CLI commands in seconds
+     * Process timeout for CLI commands in seconds. Slow shared hosts need several minutes.
      */
-    private const PROCESS_TIMEOUT_SECONDS = 300;
+    private const PROCESS_TIMEOUT_SECONDS = 900;
 
     /**
      * Maximum length for database/admin input values
@@ -41,12 +41,6 @@ class Typo3Installer
     private const COMPOSER_SAPI_WARNING = 'Composer should be invoked via the CLI';
 
     /**
-     * How long a subprocess may be silent before we emit an SSE heartbeat (seconds).
-     * Must stay well below typical reverse-proxy idle timeouts (~30–60 s).
-     */
-    private const HEARTBEAT_INTERVAL_SEC = 5;
-
-    /**
      * Subprocess wait-loop poll interval (microseconds).
      */
     private const WAIT_LOOP_POLL_US = 200_000;
@@ -59,11 +53,7 @@ class Typo3Installer
      */
     private ?bool $isCgiBinary = null;
 
-    /**
-     * Callback the SSE handler registers so the wait loops in run*Command()
-     * can emit a keepalive when a subprocess is silent for too long.
-     */
-    private ?\Closure $heartbeatCallback = null;
+    private ?string $composerPath = null;
 
     public function __construct()
     {
@@ -74,61 +64,50 @@ class Typo3Installer
     /**
      * Get the path to the shipped composer.phar
      *
-     * When running from a PHAR, the composer.phar must be extracted to a
-     * temporary location because PHP cannot execute a PHAR inside another PHAR.
+     * PHP can't execute a PHAR inside another PHAR, so it is extracted first.
      */
     private function getComposerPath(): string
     {
-        // When running from PHAR, extract composer.phar to temp directory
-        if (\Phar::running()) {
-            $tempComposerPath = sys_get_temp_dir() . '/typo3-installer-composer.phar';
-
-            // Extract only if not already extracted or if installer PHAR is newer
-            $pharPath = \Phar::running(false);
-            $needsExtraction = !file_exists($tempComposerPath)
-                || filemtime($pharPath) > filemtime($tempComposerPath);
-
-            if ($needsExtraction) {
-                $sourceComposerPath = \Phar::running() . '/resources/composer.phar';
-
-                if (!file_exists($sourceComposerPath)) {
-                    throw new \RuntimeException(
-                        sprintf('Composer PHAR not found in installer at: %s', $sourceComposerPath)
-                    );
-                }
-
-                $content = file_get_contents($sourceComposerPath);
-                if ($content === false) {
-                    throw new \RuntimeException('Failed to read embedded composer.phar');
-                }
-
-                if (file_put_contents($tempComposerPath, $content) === false) {
-                    throw new \RuntimeException(
-                        sprintf('Failed to extract composer.phar to: %s', $tempComposerPath)
-                    );
-                }
-
-                chmod($tempComposerPath, 0755);
-            }
-
-            return $tempComposerPath;
+        if ($this->composerPath !== null) {
+            return $this->composerPath;
         }
 
-        // Development mode
-        return dirname(__DIR__, 2) . '/resources/composer.phar';
+        $source = dirname(__DIR__, 2) . '/resources/composer.phar';
+        if (!$this->infoService->isRunningFromPhar()) {
+            return $this->composerPath = $source;
+        }
+
+        $target = $this->infoService->getStateDirectory() . '/composer.phar';
+        if (!copy($source, $target)) {
+            throw new \RuntimeException(sprintf('Failed to extract composer.phar to: %s', $target));
+        }
+
+        return $this->composerPath = $target;
     }
 
     /**
-     * Drive a started Symfony Process until completion, streaming incremental
-     * output to the supplied emitter and firing the heartbeat callback when the
-     * child has been silent past HEARTBEAT_INTERVAL_SEC.
-     *
-     * Using Process::start() + poll (instead of Process::run()) is the only way
-     * to inject idle-time work — the blocking Process::run() would keep the PHP
-     * request stuck inside Symfony's wait loop, so the SSE stream couldn't push
-     * a keepalive byte until the subprocess produced output. On hosts with a
-     * ~30 s reverse-proxy idle timeout (e.g. Manitu/Plesk), that silence is
-     * enough to drop the client connection mid-install.
+     * @return array<string, string>
+     */
+    private function getComposerEnvironment(string $installDir): array
+    {
+        return [
+            'COMPOSER_HOME' => $this->infoService->getStateDirectory() . '/composer-home',
+            'COMPOSER' => $installDir . '/composer.json',
+        ];
+    }
+
+    private function removeComposer(): void
+    {
+        $stateDir = $this->infoService->getStateDirectory();
+        try {
+            $this->filesystem->remove([$stateDir . '/composer.phar', $stateDir . '/composer-home']);
+        } catch (\Exception) {
+            // Leftover files don't affect the installed site
+        }
+    }
+
+    /**
+     * Run a process and pass its output on while it is running
      *
      * @param callable(string): void $emit Receives each drained stdout+stderr chunk
      */
@@ -138,18 +117,11 @@ class Typo3Installer
         $process->setEnv($process->getEnv() + CgiRuntime::getCleanEnvironment());
         $process->start();
 
-        $lastActivity = microtime(true);
         while ($process->isRunning()) {
+            $process->checkTimeout();
             $buf = $process->getIncrementalOutput() . $process->getIncrementalErrorOutput();
             if ($buf !== '') {
                 $emit($buf);
-                $lastActivity = microtime(true);
-            } elseif (
-                $this->heartbeatCallback !== null
-                && (microtime(true) - $lastActivity) >= self::HEARTBEAT_INTERVAL_SEC
-            ) {
-                ($this->heartbeatCallback)();
-                $lastActivity = microtime(true);
             }
             usleep(self::WAIT_LOOP_POLL_US);
         }
@@ -184,16 +156,12 @@ class Typo3Installer
 
         // CGI mode: use wrapper script to bypass Composer's SAPI check
         if ($this->isCgiBinary === true) {
-            $env = [
-                'COMPOSER_HOME' => sys_get_temp_dir() . '/composer',
-                'COMPOSER' => $installDir . '/composer.json',
-            ];
             $this->runViaCgiWrapper(
                 $php,
                 $composerPath,
                 [$composerPath, ...$arguments],
                 $installDir,
-                $env,
+                $this->getComposerEnvironment($installDir),
                 $outputCallback
             );
             return;
@@ -202,17 +170,12 @@ class Typo3Installer
         $process = new Process(
             array_merge([$php, $composerPath], $arguments),
             $installDir,
-            [
-                'COMPOSER_HOME' => sys_get_temp_dir() . '/composer',
-                'COMPOSER' => $installDir . '/composer.json',
-            ],
+            $this->getComposerEnvironment($installDir),
             null,
             self::PROCESS_TIMEOUT_SECONDS
         );
 
-        // Run with real-time output streaming, filtering Composer SAPI warning,
-        // and emit SSE heartbeats when the process is silent so reverse proxies
-        // don't close the idle connection.
+        // Run with real-time output streaming, filtering Composer SAPI warning
         $emitLines = function (string $buffer) use ($outputCallback): void {
             if ($outputCallback === null || $buffer === '') {
                 return;
@@ -237,16 +200,12 @@ class Typo3Installer
                 if ($outputCallback !== null) {
                     $outputCallback('[INFO] Composer rejected non-CLI SAPI — retrying via CGI wrapper');
                 }
-                $env = [
-                    'COMPOSER_HOME' => sys_get_temp_dir() . '/composer',
-                    'COMPOSER' => $installDir . '/composer.json',
-                ];
                 $this->runViaCgiWrapper(
                     $php,
                     $composerPath,
                     [$composerPath, ...$arguments],
                     $installDir,
-                    $env,
+                    $this->getComposerEnvironment($installDir),
                     $outputCallback
                 );
                 return;
@@ -298,35 +257,17 @@ class Typo3Installer
      *
      * @param callable(int, string): void $progressCallback Called with progress percentage and task name
      * @param callable(string): void|null $outputCallback Called with each output line (for live streaming)
-     * @param callable(): void|null $heartbeatCallback Called periodically when a subprocess is silent,
-     *     so SSE layers can push a keepalive byte and avoid proxy idle timeouts.
      */
     public function install(
         InstallationConfig $config,
         callable $progressCallback,
-        ?callable $outputCallback = null,
-        ?callable $heartbeatCallback = null
+        ?callable $outputCallback = null
     ): void {
-        $this->heartbeatCallback = $heartbeatCallback !== null
-            ? \Closure::fromCallable($heartbeatCallback)
-            : null;
-
-        try {
-            $this->doInstall($config, $progressCallback, $outputCallback);
-        } finally {
-            $this->heartbeatCallback = null;
+        // Outside of the PHAR the install directory is this repository, and it would be emptied
+        if (!$this->infoService->isRunningFromPhar()) {
+            throw new \LogicException('The installation only works with the built installer file');
         }
-    }
 
-    /**
-     * @param callable(int, string): void $progressCallback
-     * @param callable(string): void|null $outputCallback
-     */
-    private function doInstall(
-        InstallationConfig $config,
-        callable $progressCallback,
-        ?callable $outputCallback
-    ): void {
         $installDir = $this->getInstallDir($config);
         $phpBinary = $config->phpBinary ?? 'php';
 
@@ -377,6 +318,8 @@ class Typo3Installer
         // Step 8: Warm up caches (95%)
         $progressCallback(95, 'Warming up caches');
         $this->warmupCaches($installDir, $config->phpBinary, $outputCallback);
+
+        $this->removeComposer();
 
         // Step 9: Finalize (100%)
         $progressCallback(100, 'Installation complete!');
@@ -623,11 +566,13 @@ class Typo3Installer
         $siteName = $this->validateInput($config->site->name, 'site.name');
         $baseUrl = $this->validateInput($config->site->baseUrl, 'site.baseUrl');
 
+        // Other users of the host can see arguments in the process list, but not the environment
+        $environment = ['TYPO3_SETUP_ADMIN_PASSWORD' => $adminPassword];
+
         // Build base CLI arguments
         $cliArgs = [
             '--driver=' . $driver,
             '--admin-username=' . $adminUsername,
-            '--admin-user-password=' . $adminPassword,
             '--project-name=' . $siteName,
             '--server-type=' . $this->detectServerType(),
             '--no-interaction',
@@ -645,7 +590,7 @@ class Typo3Installer
             $cliArgs[] = '--port=' . $dbConfig->port;
             $cliArgs[] = '--dbname=' . $dbName;
             $cliArgs[] = '--username=' . $dbUser;
-            $cliArgs[] = '--password=' . $dbPassword;
+            $environment['TYPO3_DB_PASSWORD'] = $dbPassword;
         }
 
         // Only add email if provided
@@ -654,7 +599,7 @@ class Typo3Installer
         }
 
         // Run TYPO3 setup command with all parameters non-interactively
-        $this->runTypo3Command('setup', $cliArgs, $installDir, $config->phpBinary, $outputCallback);
+        $this->runTypo3Command('setup', $cliArgs, $installDir, $config->phpBinary, $outputCallback, $environment);
 
         // Write production-safe additional configuration. The earlier version
         // of this block hardcoded `trustedHostsPattern = '.*'`, `devIPmask = '*'`
@@ -798,13 +743,15 @@ PHP;
     /**
      * @param array<string> $arguments
      * @param callable(string): void|null $outputCallback Called with each output line
+     * @param array<string, string> $environment
      */
     private function runTypo3Command(
         string $command,
         array $arguments = [],
         string $installDir = '.',
         ?string $phpBinary = null,
-        ?callable $outputCallback = null
+        ?callable $outputCallback = null,
+        array $environment = []
     ): void {
         $typo3Binary = $installDir . '/vendor/bin/typo3';
 
@@ -822,7 +769,7 @@ PHP;
                 $typo3Binary,
                 [$typo3Binary, $command, ...$arguments],
                 $installDir,
-                null,
+                $environment,
                 $outputCallback
             );
             return;
@@ -831,12 +778,12 @@ PHP;
         $process = new Process(
             array_merge([$php, $typo3Binary, $command], $arguments),
             $installDir,
-            null,
+            $environment,
             null,
             self::PROCESS_TIMEOUT_SECONDS
         );
 
-        // Run with real-time output streaming and idle heartbeats.
+        // Run with real-time output streaming.
         $emitLines = function (string $buffer) use ($outputCallback): void {
             if ($outputCallback === null || $buffer === '') {
                 return;

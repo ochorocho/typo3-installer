@@ -79,6 +79,19 @@ php-cs-fixer:
     - ddev exec "vendor/bin/php-cs-fixer fix --dry-run --diff"
     - ddev stop
 
+unit-tests:
+  extends: .ddev-job
+  stage: analysis
+  needs: []
+  script:
+    - ddev config --omit-containers=db
+    - rm -Rf .ddev/docker-compose.postgres.yaml
+    - ddev add-on remove ochorocho/ddev-playwright
+    - *ddev-start
+    - ddev composer install --no-interaction
+    - ddev composer run test:unit
+    - ddev stop
+
 # =============================================================================
 # TEST STAGE — E2E tests via DDEV + Playwright addon
 # =============================================================================

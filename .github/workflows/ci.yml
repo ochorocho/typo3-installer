@@ -132,6 +132,35 @@ jobs:
         if: always()
         run: ddev stop
 
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup DDEV
+        uses: ddev/github-action-setup-ddev@v1
+        with:
+          autostart: false
+
+      - name: Configure project and start DDEV
+        run: |
+          ddev config --omit-containers=db
+          rm -Rf .ddev/docker-compose.postgres.yaml
+          ddev add-on remove ochorocho/ddev-playwright
+          ddev config --auto
+          ddev start
+
+      - name: Run unit tests
+        run: |
+          ddev composer install --no-interaction
+          ddev composer run test:unit
+
+      - name: Stop DDEV
+        if: always()
+        run: ddev stop
+
   # ===========================================================================
   # TEST STAGE — E2E tests via DDEV + Playwright addon
   # ===========================================================================
@@ -439,6 +468,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - build-phar
+      - unit-tests
       - e2e-mysql
       - e2e-postgresql
       - e2e-sqlite
