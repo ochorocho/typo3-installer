@@ -56,6 +56,13 @@ jobs:
           ddev exec "sudo curl -LSs https://github.com/box-project/box/releases/download/4.6.10/box.phar -o /usr/local/bin/box && sudo chmod +x /usr/local/bin/box"
           ddev composer run build
 
+      - name: Check that the PHAR contains no build tools
+        run: |
+          if grep -aq "vendor/thecodingmachine/safe" test-installer-root/public/typo3-installer.php; then
+            echo "::error::Dev dependencies are part of the PHAR, check packages/packages-dev in composer.lock"
+            exit 1
+          fi
+
       - name: Upload PHAR artifact
         uses: actions/upload-artifact@v4
         with:
@@ -284,7 +291,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.4', '8.5']
+        php: ['8.2', '8.4', '8.5', '8.6']
     steps:
       - uses: actions/checkout@v5
 
