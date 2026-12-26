@@ -66,10 +66,13 @@ class PackagistClient
             return [];
         }
 
+        // Packagist only sends what differs from the previous version, see composer/metadata-minifier
         $versions = [];
+        $current = [];
         foreach ($entries as $entry) {
             if (is_array($entry) && is_string($entry['version'] ?? null)) {
-                $versions[$entry['version']] = $entry;
+                $current = array_filter([...$current, ...$entry], static fn(mixed $value): bool => $value !== '__unset');
+                $versions[$entry['version']] = $current;
             }
         }
 
