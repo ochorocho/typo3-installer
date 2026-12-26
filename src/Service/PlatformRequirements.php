@@ -247,7 +247,8 @@ class PlatformRequirements
 
                 $coreConstraint = isset($require['typo3/cms-core']) && is_string($require['typo3/cms-core'])
                     ? $require['typo3/cms-core']
-                    : null;
+                    // The core has no constraint for itself
+                    : ($packageName === 'typo3/cms-core' ? $versionStr : null);
 
                 // For TYPO3 packages, check core compatibility
                 if ($coreConstraint !== null) {
