@@ -601,51 +601,19 @@ class Typo3Installer
         // Run TYPO3 setup command with all parameters non-interactively
         $this->runTypo3Command('setup', $cliArgs, $installDir, $config->phpBinary, $outputCallback, $environment);
 
-        // Write production-safe additional configuration. The earlier version
-        // of this block hardcoded `trustedHostsPattern = '.*'`, `devIPmask = '*'`
-        // and `displayErrors = 1`, which meant every installed site permanently
-        // accepted any Host header (cache-poisoning surface), exposed the Install
-        // Tool gateway from any IP, and rendered stack traces to end users.
         $additionalConfig = $installDir . '/config/system/additional.php';
-        $configDir = dirname($additionalConfig);
+        $this->filesystem->mkdir(dirname($additionalConfig), self::DEFAULT_DIR_PERMISSIONS);
 
-        if (!file_exists($configDir)) {
-            $this->filesystem->mkdir($configDir, self::DEFAULT_DIR_PERMISSIONS);
+        $configuration = new AdditionalConfiguration($baseUrl, $_SERVER);
+        $proxySettings = $configuration->getReverseProxySettings();
+        if ($proxySettings !== [] && $outputCallback !== null) {
+            $outputCallback(sprintf(
+                '[INFO] Detected a reverse proxy, trusting %s. Check SYS/reverseProxyIP in config/system/additional.php if you change your hosting setup',
+                ($proxySettings['reverseProxyIP'] ?? '') === '*' ? 'only its protocol header' : 'the headers from ' . ($proxySettings['reverseProxyIP'] ?? '')
+            ));
         }
 
-        // Pin trustedHostsPattern to the host derived from the validated baseUrl,
-        // tolerating the apex/www split that's common in real deployments. If
-        // baseUrl is `https://example.com`, accept Host: `example.com` AND
-        // `www.example.com`; if it's `https://www.example.com`, accept both
-        // too. Falls back to a deny-all pattern if parsing somehow fails
-        // (defensive — SiteConfig::fromArray already validates baseUrl format).
-        $parsedHost = parse_url($baseUrl, PHP_URL_HOST);
-        if (is_string($parsedHost) && $parsedHost !== '') {
-            // preg_replace returns string|null; on the rare null path fall back
-            // to the original host so the pattern is still well-formed.
-            $apex = preg_replace('/^www\./i', '', $parsedHost) ?? $parsedHost;
-            $trustedHostsPattern = '(?:www\.)?' . preg_quote($apex, '/');
-        } else {
-            $trustedHostsPattern = 'never-matching-host';
-        }
-
-        $trustedHostsExport = var_export($trustedHostsPattern, true);
-
-        $configContent = <<<PHP
-<?php
-
-// Auto-detect HTTPS: trust X-Forwarded-Proto from any reverse proxy.
-// reverseProxyIP only activates when the proxy actually sends the header,
-// so this is safe on direct HTTPS, HTTP behind SSL proxy, and plain HTTP.
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['trustedHostsPattern'] = {$trustedHostsExport};
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['reverseProxyIP'] = '*';
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['reverseProxyHeaderMultiValue'] = 'first';
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['displayErrors'] = -1;
-\$GLOBALS['TYPO3_CONF_VARS']['SYS']['SystemResources']['filesystemPublishingType'] = 'mirror';
-
-PHP;
-
-        file_put_contents($additionalConfig, $configContent);
+        file_put_contents($additionalConfig, $configuration->render());
     }
 
     /**
