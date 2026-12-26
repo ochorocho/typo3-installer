@@ -273,6 +273,12 @@ test.describe('API: Installation', () => {
   });
 });
 
+test('POST /api/delete-installer - should reject GET', async ({ request }) => {
+  const response = await request.get('/typo3-installer.php?route=api/delete-installer');
+
+  expect(response.status()).toBe(405);
+});
+
 test.describe('API: Installation Status', () => {
   test('GET /api/status - should return status object', async ({ request }) => {
     const response = await request.get('/typo3-installer.php?route=api/status');

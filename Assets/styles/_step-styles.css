@@ -130,6 +130,19 @@ step-progress {
     flex-wrap: wrap;
   }
 
+  .installer-cleanup {
+    margin: var(--spacing-lg) 0;
+    text-align: center;
+
+    .alert {
+      margin-top: var(--spacing-md);
+    }
+
+    .alert-error {
+      text-align: left;
+    }
+  }
+
   .error-actions {
     display: flex;
     gap: var(--spacing-md);

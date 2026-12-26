@@ -78,3 +78,34 @@ test('follows an installation that is already running', async ({ page }) => {
 
   await expect(page.locator('.success-message')).toBeVisible();
 });
+
+test.describe('Delete the installer', () => {
+  test.beforeEach(async ({ page }) => {
+    await openWithClient(page, {
+      install: json({ success: true }),
+      'install-stream': {
+        status: 200,
+        contentType: 'text/event-stream',
+        body: sse('complete', { message: 'Done', backendUrl: '/typo3/' })
+      }
+    });
+    await startInstallation(page);
+  });
+
+  test('confirms that it was deleted', async ({ page }) => {
+    await page.route(/route=api\/delete-installer$/, route => route.fulfill(json({ success: true })));
+    await page.getByRole('button', { name: 'Delete Installer' }).click();
+
+    await expect(page.locator('.installer-cleanup')).toContainText('The installer was deleted');
+    await expect(page.getByRole('button', { name: 'Delete Installer' })).toHaveCount(0);
+  });
+
+  test('shows the reason if it could not be deleted', async ({ page }) => {
+    await page.route(/route=api\/delete-installer$/, route =>
+      route.fulfill(json({ error: true, message: 'Could not delete /www/typo3-installer.php' }, 500)));
+    await page.getByRole('button', { name: 'Delete Installer' }).click();
+
+    await expect(page.locator('.installer-cleanup')).toContainText('Could not delete /www/typo3-installer.php');
+    await expect(page.getByRole('button', { name: 'Delete Installer' })).toBeEnabled();
+  });
+});

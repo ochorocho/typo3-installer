@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Api;
 
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -142,6 +143,40 @@ class InstallController extends AbstractController
         } catch (\Exception $e) {
             return $this->errorResponse($e->getMessage());
         }
+    }
+
+    /**
+     * Delete the installer and its state files after a finished installation
+     */
+    public function deleteInstaller(Request $request): JsonResponse
+    {
+        if (($denied = $this->assertSameOrigin($request)) !== null) {
+            return $denied;
+        }
+
+        $installerFile = $this->infoService->getPharPath();
+        $isCompleted = ($this->readStatus()['completed'] ?? null) === true;
+        if ($installerFile === null || !$isCompleted || $this->isInstallationRunning()) {
+            return $this->errorResponse('The installer can only be deleted after a finished installation', 409);
+        }
+
+        // Classes can't be loaded from the file anymore once it is deleted
+        $filesystem = new Filesystem();
+        $stateDirectory = dirname($this->statusFilePath());
+        $response = $this->successResponse();
+
+        if (!@unlink($installerFile)) {
+            return $this->errorResponse(sprintf('Could not delete %s. Please delete the file yourself.', $installerFile), 500);
+        }
+
+        try {
+            $filesystem->remove($stateDirectory);
+        } catch (\Throwable $e) {
+            // The files are outside of the docroot and contain no secrets
+            error_log('[typo3-installer] ' . $e->getMessage());
+        }
+
+        return $response;
     }
 
     /**

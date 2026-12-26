@@ -1,3 +1,4 @@
+import { copyFileSync, existsSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import {
   checkAccessibility,
@@ -151,5 +152,23 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     });
     expect(repeated.status()).toBe(409);
     expect((await repeated.json()).message).toContain('already installed');
+
+    // ============================================
+    // Verify the installer deletes itself
+    // ============================================
+    // With a copy, because other tests and retries need the original file
+    if (!process.env.REMOTE_TEST) {
+      const publicDir = `${process.env.INSTALL_DIR || '/var/www/html/test-installer-root'}/public`;
+      copyFileSync(`${publicDir}/typo3-installer.php`, `${publicDir}/installer-copy.php`);
+      // DDEV may sync files between the containers with a delay
+      await expect.poll(async () =>
+        (await page.request.get('/installer-copy.php?route=api/status')).status()).toBe(200);
+
+      const deleted = await page.request.post('/installer-copy.php?route=api/delete-installer');
+      expect(deleted.status()).toBe(200);
+      expect((await deleted.json()).success).toBe(true);
+      await expect.poll(() => existsSync(`${publicDir}/installer-copy.php`)).toBe(false);
+      await expect.poll(() => existsSync(`${publicDir}/../.installer-state`)).toBe(false);
+    }
   });
 });

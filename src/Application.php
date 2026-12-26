@@ -90,6 +90,7 @@ class Application
                 '/api/install' => $this->installController->install($request),
                 '/api/install-stream' => $this->installController->installStream($request),
                 '/api/status' => $this->installController->getStatus($request),
+                '/api/delete-installer' => $this->installController->deleteInstaller($request),
                 default => $this->jsonError('Not found', 404)
             };
         } catch (\InvalidArgumentException $e) {
