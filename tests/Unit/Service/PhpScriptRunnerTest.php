@@ -65,6 +65,23 @@ class PhpScriptRunnerTest extends TestCase
     }
 
     #[Test]
+    public function wrapperBehavesLikeCli(): void
+    {
+        $this->runScript('namespace TYPO3\CMS\Core\Console; echo PHP_SAPI, " ", ini_get("max_execution_time"), "\n", getcwd(), "\n";', true);
+
+        self::assertContains('cli 0', $this->lines);
+        self::assertContains(realpath(sys_get_temp_dir()), $this->lines);
+    }
+
+    #[Test]
+    public function refusalOfTypo3CliIsAnErrorDespiteItsExitCode(): void
+    {
+        $this->expectExceptionMessage('Test command failed: Not called from a command line interface');
+
+        $this->runScript('echo "Not called from a command line interface (e.g. a shell or scheduler).";', false);
+    }
+
+    #[Test]
     public function wrapperWithSecretsIsRemoved(): void
     {
         $this->runScript('echo $_SERVER["SCRIPT_FILENAME"], "\n";', true);

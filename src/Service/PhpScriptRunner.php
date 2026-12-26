@@ -27,6 +27,8 @@ class PhpScriptRunner
 
     private const COMPOSER_SAPI_WARNING = 'Composer should be invoked via the CLI';
 
+    private const TYPO3_SAPI_ERROR = 'Not called from a command line interface';
+
     private bool $isCgi;
 
     /** @var \Closure(string): void */
@@ -70,7 +72,9 @@ class PhpScriptRunner
             $process = $this->executeWithCgi($script, $arguments, $environment);
         }
 
-        if (!$process->isSuccessful()) {
+        // The TYPO3 CLI has the exit code 0 in this case
+        $isRefused = str_contains($process->getOutput(), self::TYPO3_SAPI_ERROR);
+        if (!$process->isSuccessful() || $isRefused) {
             throw new \RuntimeException(sprintf('%s failed: %s', $label, $this->getErrorMessage($process) ?: 'Unknown error'));
         }
     }
@@ -83,10 +87,28 @@ class PhpScriptRunner
     {
         $wrapper = CgiRuntime::createWrapperScript($script, [$script, ...$arguments]);
         try {
+            $this->addCliBehavior($wrapper);
             return $this->execute(CgiRuntime::buildCommand($this->phpBinary, $wrapper), $environment);
         } finally {
             @unlink($wrapper);
         }
+    }
+
+    /**
+     * Remove the differences between CGI and CLI that affect Composer and TYPO3
+     */
+    private function addCliBehavior(string $wrapper): void
+    {
+        $code = [
+            '<?php',
+            // CGI changes to the directory of the wrapper
+            sprintf('chdir(%s);', var_export($this->workingDirectory, true)),
+            'set_time_limit(0);',
+            // The TYPO3 CLI refuses to run if PHP_SAPI isn't "cli". A constant in its namespace takes precedence.
+            sprintf('define(%s, "cli");', var_export('TYPO3\CMS\Core\Console\PHP_SAPI', true)),
+        ];
+        $content = (string)file_get_contents($wrapper);
+        file_put_contents($wrapper, implode("\n", $code) . substr($content, strlen('<?php')));
     }
 
     /**
