@@ -29,7 +29,7 @@ class RequirementsChecker
      * @param array<string> $packages Optional list of packages (defaults to required + recommended)
      * @return array<int, array<string, mixed>>
      */
-    public function check(string $installPath = '../', array $packages = [], string $typo3Version = '13.4'): array
+    public function check(string $installPath = '../', array $packages = [], string $typo3Version = PackageService::MIN_TYPO3_VERSION): array
     {
         // Use default packages if none provided
         if (empty($packages)) {

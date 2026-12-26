@@ -19,9 +19,9 @@ class PhpBinaryResolver
         private readonly PhpCliDetector $detector = new PhpCliDetector()
     ) {}
 
-    public function resolve(?string $composerPath = null): DetectionResult
+    public function resolve(): DetectionResult
     {
-        $result = $this->detector->detect($composerPath);
+        $result = $this->detector->detect();
 
         if (!$result->mismatch || $result->cgiBinary === null) {
             return $result;

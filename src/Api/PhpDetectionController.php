@@ -7,7 +7,6 @@ namespace TYPO3\Installer\Api;
 use Ochorocho\PhpCliDetector\PhpCliDetector;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use TYPO3\Installer\Service\InstallationInfoService;
 use TYPO3\Installer\Service\PhpBinaryResolver;
 
 /**
@@ -16,14 +15,11 @@ use TYPO3\Installer\Service\PhpBinaryResolver;
 class PhpDetectionController extends AbstractController
 {
     private PhpCliDetector $detector;
-    private InstallationInfoService $installationInfo;
 
     public function __construct(
-        ?PhpCliDetector $detector = null,
-        ?InstallationInfoService $installationInfo = null
+        ?PhpCliDetector $detector = null
     ) {
         $this->detector = $detector ?? new PhpCliDetector();
-        $this->installationInfo = $installationInfo ?? new InstallationInfoService();
     }
 
     /**
@@ -47,8 +43,7 @@ class PhpDetectionController extends AbstractController
      */
     public function detect(Request $request): JsonResponse
     {
-        $composerPath = $this->resolveComposerPath();
-        $result = (new PhpBinaryResolver($this->detector))->resolve($composerPath);
+        $result = (new PhpBinaryResolver($this->detector))->resolve();
 
         return $this->successResponse($result->toArray());
     }
@@ -133,13 +128,4 @@ class PhpDetectionController extends AbstractController
         ]);
     }
 
-    /**
-     * Resolve the composer.phar path if the file exists
-     */
-    private function resolveComposerPath(): ?string
-    {
-        $path = $this->installationInfo->getComposerPath();
-
-        return @file_exists($path) ? $path : null;
-    }
 }

@@ -14,6 +14,8 @@ namespace TYPO3\Installer\Service;
  */
 class InstallationInfoService
 {
+    private const STATE_DIR_NAME = '.installer-state';
+
     /**
      * Get the directory where TYPO3 will be installed (project root)
      *
@@ -74,18 +76,52 @@ class InstallationInfoService
     }
 
     /**
-     * Get the path to the composer.phar that will be used for installation
+     * Get the directory for state files and the extracted Composer, and create it if needed
      *
-     * When running from PHAR, composer is extracted to a temp location.
-     * In development mode, it's in the resources directory.
+     * It is outside of the docroot. The PHAR directory is only used if the
+     * install directory isn't writable. A shared temp directory is no option:
+     * other users of the host could place files there that get executed.
      */
-    public function getComposerPath(): string
+    public function getStateDirectory(): string
     {
-        if ($this->isRunningFromPhar()) {
-            return sys_get_temp_dir() . '/typo3-installer-composer.phar';
+        $candidates = [
+            $this->getInstallDirectory() . '/' . self::STATE_DIR_NAME,
+            $this->getPharDirectory() . '/' . self::STATE_DIR_NAME,
+        ];
+
+        foreach ($candidates as $candidate) {
+            if ($this->isUsableDirectory($candidate)) {
+                return $candidate;
+            }
         }
 
-        return dirname(__DIR__, 2) . '/resources/composer.phar';
+        throw new \RuntimeException(sprintf(
+            'Cannot create installer state directory. Tried: %s',
+            implode(', ', $candidates)
+        ));
+    }
+
+    /**
+     * Test with a real file: is_writable() is wrong on some hosts (cPanel suEXEC, open_basedir)
+     */
+    private function isUsableDirectory(string $dir): bool
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            return false;
+        }
+
+        $testFile = $dir . '/.write-test';
+        if (@file_put_contents($testFile, '1') === false) {
+            return false;
+        }
+        @unlink($testFile);
+
+        return true;
+    }
+
+    public function hasExistingInstallation(): bool
+    {
+        return file_exists($this->getInstallDirectory() . '/config/system/settings.php');
     }
 
     /**
@@ -132,7 +168,7 @@ class InstallationInfoService
     /**
      * Get all installation info as an array
      *
-     * @return array{installPath: string, webDir: string, pharPath: string, isRunningFromPhar: bool, composerPath: string, validation: array{valid: bool, warnings: array<string>}}
+     * @return array{installPath: string, webDir: string, pharPath: string, isRunningFromPhar: bool, validation: array{valid: bool, warnings: array<string>}}
      */
     public function getInfo(): array
     {
@@ -141,7 +177,6 @@ class InstallationInfoService
             'webDir' => $this->getWebDir(),
             'pharPath' => $this->getPharDirectory(),
             'isRunningFromPhar' => $this->isRunningFromPhar(),
-            'composerPath' => $this->getComposerPath(),
             'validation' => $this->validateInstallLocation(),
         ];
     }

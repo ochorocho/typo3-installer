@@ -17,19 +17,19 @@ use TYPO3\Installer\Service\Typo3Installer;
 class InstallController extends AbstractController
 {
     /**
-     * Folder name used to hold the status + log files. Created lazily; the
-     * preferred location is the parent of the docroot so the files are not
-     * reachable via HTTP regardless of host config.
+     * Seconds without an event before the stream sends a comment, so proxies keep it open
      */
-    // Plain `const` (no `string` type) — typed class constants require PHP 8.3+
-    // and this installer must support PHP 8.2 per composer.json.
-    private const STATE_DIR_NAME = '.installer-state';
+    private const KEEPALIVE_INTERVAL_SEC = 5;
 
     private Typo3Installer $installer;
     private InstallationInfoService $infoService;
     private ?string $statusFileOverride;
     private ?string $logFileOverride;
+    private float $lastEventAt = 0.0;
     private ?string $resolvedStateDir = null;
+
+    /** @var resource|null */
+    private $lockHandle;
 
     public function __construct(
         ?Typo3Installer $installer = null,
@@ -43,68 +43,9 @@ class InstallController extends AbstractController
         $this->logFileOverride = $logFile;
     }
 
-    /**
-     * Resolve (and lazily create) the state directory, with a fallback chain:
-     *
-     *   1. <installDir>/.installer-state     (parent-of-docroot — preferred,
-     *                                         not reachable via HTTP)
-     *   2. <pharDir>/.installer-state        (sibling of the PHAR — used when
-     *                                         the parent isn't writable, as
-     *                                         happens on some shared hosts that
-     *                                         restrict write access to the
-     *                                         user's home dir)
-     *
-     * If neither candidate is writable, throws — silent failure here would
-     * cause /api/status polling to return the initial empty state forever and
-     * appear to the frontend as an install that never completes.
-     *
-     * Result is cached for the lifetime of the controller instance.
-     */
-    private function getStateDir(): string
+    private function getStateDirectory(): string
     {
-        if ($this->resolvedStateDir !== null) {
-            return $this->resolvedStateDir;
-        }
-
-        $candidates = [
-            $this->infoService->getInstallDirectory() . '/' . self::STATE_DIR_NAME,
-            $this->infoService->getPharDirectory() . '/' . self::STATE_DIR_NAME,
-        ];
-
-        foreach ($candidates as $i => $candidate) {
-            if ($this->tryEnsureDir($candidate)) {
-                if ($i > 0) {
-                    error_log(sprintf(
-                        '[typo3-installer] state dir fallback to %s (parent-of-docroot unwritable)',
-                        $candidate
-                    ));
-                }
-                return $this->resolvedStateDir = $candidate;
-            }
-        }
-
-        throw new \RuntimeException(sprintf(
-            'Cannot create installer state directory. Tried: %s',
-            implode(', ', $candidates)
-        ));
-    }
-
-    /**
-     * Ensure $dir exists, is a directory, and we can actually write to it.
-     * Verifies by writing a sentinel file and reading it back — `is_writable`
-     * lies on some hosts (cPanel suEXEC, restrictive open_basedir).
-     */
-    private function tryEnsureDir(string $dir): bool
-    {
-        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
-            return false;
-        }
-        $sentinel = $dir . '/.write-test';
-        if (@file_put_contents($sentinel, '1') === false) {
-            return false;
-        }
-        @unlink($sentinel);
-        return true;
+        return $this->resolvedStateDir ??= $this->infoService->getStateDirectory();
     }
 
     /**
@@ -112,12 +53,17 @@ class InstallController extends AbstractController
      */
     private function statusFilePath(): string
     {
-        return $this->statusFileOverride ?? $this->getStateDir() . '/status.json';
+        return $this->statusFileOverride ?? $this->getStateDirectory() . '/status.json';
+    }
+
+    private function lockFilePath(): string
+    {
+        return dirname($this->statusFilePath()) . '/install.lock';
     }
 
     private function logFilePath(): string
     {
-        return $this->logFileOverride ?? $this->getStateDir() . '/log.txt';
+        return $this->logFileOverride ?? $this->getStateDirectory() . '/log.txt';
     }
 
     public function install(Request $request): JsonResponse
@@ -134,6 +80,18 @@ class InstallController extends AbstractController
 
         try {
             $config = InstallationConfig::fromArray($data);
+
+            if ($config->packages === []) {
+                return $this->errorResponse('No packages selected for installation');
+            }
+
+            if (($reason = $this->getRefusalReason()) !== null) {
+                return $this->errorResponse($reason, 409);
+            }
+
+            if (!$this->acquireInstallLock()) {
+                return $this->errorResponse('An installation is already running', 409);
+            }
 
             // Reset the log file so stale output from a previous install doesn't
             // leak into the SSE stream. Status file is overwritten a line below.
@@ -187,6 +145,66 @@ class InstallController extends AbstractController
     }
 
     /**
+     * The installation removes existing files, so refuse it where that would destroy something
+     */
+    private function getRefusalReason(): ?string
+    {
+        if (!$this->infoService->isRunningFromPhar()) {
+            return 'The installation only works with the built installer file, not from the source code';
+        }
+
+        // An unfinished attempt can be repeated, a finished or foreign installation can't
+        $lastAttemptFailed = ($this->readStatus()['completed'] ?? null) === false;
+        if ($this->infoService->hasExistingInstallation() && !$lastAttemptFailed) {
+            return sprintf(
+                'TYPO3 is already installed in %s. To install it again, delete config/system/settings.php there first.',
+                $this->infoService->getInstallDirectory()
+            );
+        }
+
+        return null;
+    }
+
+    /**
+     * The lock is released when the PHP process ends, also after a crash
+     */
+    private function acquireInstallLock(): bool
+    {
+        if ($this->lockHandle !== null) {
+            return true;
+        }
+
+        $handle = @fopen($this->lockFilePath(), 'c');
+        if ($handle === false) {
+            return true;
+        }
+        $this->lockHandle = $handle;
+
+        // Try again for a moment, because isInstallationRunning() holds the lock briefly
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            if (flock($handle, LOCK_EX | LOCK_NB, $wouldBlock)) {
+                return true;
+            }
+            usleep(50_000);
+        }
+
+        // Some file systems don't support locks: only refuse if somebody else holds it
+        return $wouldBlock !== 1;
+    }
+
+    private function isInstallationRunning(): bool
+    {
+        $handle = @fopen($this->lockFilePath(), 'r');
+        if ($handle === false) {
+            return false;
+        }
+        $isLocked = !flock($handle, LOCK_SH | LOCK_NB, $wouldBlock) && $wouldBlock === 1;
+        fclose($handle);
+
+        return $isLocked;
+    }
+
+    /**
      * Stream installation progress via Server-Sent Events.
      *
      * Pure observer: does NOT run the install itself. The frontend is expected
@@ -202,12 +220,6 @@ class InstallController extends AbstractController
      */
     public function installStream(Request $request): StreamedResponse
     {
-        if (($denied = $this->assertSameOrigin($request)) !== null) {
-            return new StreamedResponse(static function () use ($denied): void {
-                echo $denied->getContent() ?: '';
-            }, 403, ['Content-Type' => 'application/json']);
-        }
-
         return new StreamedResponse(function (): void {
             // Disable output buffering for SSE streaming
             // This is critical for shared hosting environments
@@ -252,6 +264,7 @@ class InstallController extends AbstractController
         $lastProgress = -1;
         $lastLogOffset = 0;
         $startSent = false;
+        $this->lastEventAt = microtime(true);
 
         while (microtime(true) < $deadline) {
             $this->drainLogFile($lastLogOffset, $currentStep);
@@ -326,13 +339,15 @@ class InstallController extends AbstractController
                 return;
             }
 
+            if (microtime(true) - $this->lastEventAt >= self::KEEPALIVE_INTERVAL_SEC) {
+                $this->sendKeepalive();
+            }
+
             usleep($pollIntervalUs);
         }
 
-        $this->sendSseEvent('error', [
-            'message' => 'Installation observer timed out',
-            'details' => sprintf('No completion after %ds; client should poll /api/status.', $maxWaitSeconds),
-        ]);
+        // The installation may still be running: end the stream without an
+        // error, the client then continues with /api/status.
     }
 
     /**
@@ -426,6 +441,7 @@ class InstallController extends AbstractController
      */
     private function sendSseEvent(string $event, array $data): void
     {
+        $this->lastEventAt = microtime(true);
         echo "event: {$event}\n";
         echo 'data: ' . json_encode($data, JSON_THROW_ON_ERROR) . "\n";
         // Padding to exceed proxy buffer thresholds (4KB+)
@@ -440,6 +456,13 @@ class InstallController extends AbstractController
         if ($event === 'complete' || $event === 'error') {
             usleep(100000); // 100ms delay for final events
         }
+    }
+
+    private function sendKeepalive(): void
+    {
+        $this->lastEventAt = microtime(true);
+        echo ": keepalive\n\n";
+        flush();
     }
 
     /**
@@ -477,18 +500,14 @@ class InstallController extends AbstractController
 
     public function getStatus(Request $request): JsonResponse
     {
-        if (!file_exists($this->statusFilePath())) {
-            return new JsonResponse([
-                'progress' => 0,
-                'currentTask' => 'Initializing...',
-                'completed' => false,
-                'error' => null,
-            ]);
-        }
-
-        $fileContent = file_get_contents($this->statusFilePath());
-        /** @var array<string, mixed> $status */
-        $status = json_decode($fileContent !== false ? $fileContent : '{}', true);
+        $status = $this->readStatus() ?? [
+            'progress' => 0,
+            'currentTask' => 'Initializing...',
+            'completed' => false,
+            'error' => null,
+        ];
+        $status['running'] = $this->isInstallationRunning();
+        $status['step'] = $this->mapProgressToStep(is_int($status['progress'] ?? null) ? $status['progress'] : 0);
 
         // Do NOT auto-unlink on completion/error. The SSE observer
         // (installStream) may still be polling in parallel with the client's
@@ -498,7 +517,10 @@ class InstallController extends AbstractController
         // start of the next install via updateStatus() anyway, so leftover
         // completed state doesn't leak into a fresh run.
 
-        return new JsonResponse($status);
+        $response = new JsonResponse($status);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 
     /**
@@ -561,7 +583,7 @@ class InstallController extends AbstractController
             // so late /api/status pollers still see the success outcome; the
             // next install overwrites it anyway.
             @file_put_contents($this->logFilePath(), '');
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Log the full trace server-side; never expose it to the client.
             // Stack traces can include argument values such as $adminPassword
             // and $dbPassword on hosts where zend.exception_ignore_args is off.
@@ -618,6 +640,10 @@ class InstallController extends AbstractController
      */
     private function updateStatus(array $status): void
     {
-        file_put_contents($this->statusFilePath(), json_encode($status, JSON_THROW_ON_ERROR));
+        // Replace the file in one step, so readers never see a partly written one
+        $file = $this->statusFilePath();
+        $temporaryFile = $file . '.tmp';
+        file_put_contents($temporaryFile, json_encode($status, JSON_THROW_ON_ERROR));
+        rename($temporaryFile, $file);
     }
 }

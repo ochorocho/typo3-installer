@@ -43,7 +43,7 @@ export class StepRequirements extends LitElement {
     // Check if we have fresh cached results from prefetch
     const cachedFor = this.state?.requirements?.prefetchedFor;
     const currentPackages = this.state?.packages?.selected || [];
-    const currentVersion = this.state?.typo3Version || '13.4';
+    const currentVersion = this.state?.typo3Version;
 
     const isCacheFresh = cachedFor &&
       cachedFor.version === currentVersion &&
@@ -72,7 +72,7 @@ export class StepRequirements extends LitElement {
     this.error = null;
     try {
       const [requirementsResponse, phpResponse] = await Promise.all([
-        apiClient.validateRequirements(this.state?.packages?.selected || [], this.state?.typo3Version || '13.4'),
+        apiClient.validateRequirements(this.state?.packages?.selected || [], this.state?.typo3Version),
         apiClient.detectPhp()
       ]);
 
@@ -95,7 +95,7 @@ export class StepRequirements extends LitElement {
           results: this.requirements,
           prefetchedFor: {
             packages: [...(this.state?.packages?.selected || [])],
-            version: this.state?.typo3Version || '13.4'
+            version: this.state?.typo3Version
           }
         },
         packages: { ...this.state.packages, validated: true },

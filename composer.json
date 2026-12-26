@@ -9,7 +9,7 @@
         }
     ],
     "require": {
-        "php": "^8.3",
+        "php": "^8.2",
         "composer/semver": "^3.3",
         "ext-fileinfo": "*",
         "ext-json": "*",
@@ -53,7 +53,7 @@
         "test:e2e": "cd tests/e2e && npx playwright test",
         "install:playwright": "cd tests/e2e && npm install && npx playwright install",
         "cs-fixer": "php-cs-fixer fix",
-        "phpstan": "phpstan analyse src --level=9"
+        "phpstan": "phpstan analyse"
     },
     "config": {
         "optimize-autoloader": true,

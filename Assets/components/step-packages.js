@@ -52,7 +52,7 @@ export class StepPackages extends LitElement {
     this.selectedPackages = [];
     this.installInfo = null;
     this.versions = [];
-    this.selectedVersion = '13.4';
+    this.selectedVersion = null;
     // Background prefetching
     this._prefetchingRequirements = false;
     this._prefetchAbortController = null;

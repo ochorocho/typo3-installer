@@ -142,5 +142,14 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     // Verify TYPO3 Backend Works
     // ============================================
     await verifyTYPO3Backend(page);
+
+    // ============================================
+    // Verify the finished installation is protected
+    // ============================================
+    const repeated = await page.request.post('/typo3-installer.php?route=api/install', {
+      data: { packages: ['typo3/cms-core'] }
+    });
+    expect(repeated.status()).toBe(409);
+    expect((await repeated.json()).message).toContain('already installed');
   });
 });

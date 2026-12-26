@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Model;
 
+use TYPO3\Installer\Service\PackageService;
+
 /**
  * Read a string field from input, trim it, and return the default if absent or empty.
  *
@@ -31,7 +33,7 @@ class InstallationConfig
         public readonly AdminConfig $admin,
         public readonly SiteConfig $site,
         public readonly array $packages,
-        public readonly string $typo3Version = '13.4',
+        public readonly string $typo3Version = PackageService::MIN_TYPO3_VERSION,
         public readonly string $installPath = 'typo3-test-install',
         public readonly ?string $phpBinary = null
     ) {}
@@ -54,7 +56,7 @@ class InstallationConfig
         $site = $data['site'] ?? [];
 
         // Extract typo3Version with proper type checking and trimming
-        $typo3Version = '13.4';
+        $typo3Version = PackageService::MIN_TYPO3_VERSION;
         if (isset($data['typo3Version'])) {
             $rawVersion = $data['typo3Version'];
             if (is_string($rawVersion) && trim($rawVersion) !== '') {
