@@ -27,7 +27,7 @@ variables:
 
 .ddev-build: &ddev-build
   - ddev composer install --no-interaction --no-dev
-  - ddev exec "curl -LSs https://github.com/box-project/box/releases/download/4.6.10/box.phar -o /usr/local/bin/box && chmod +x /usr/local/bin/box"
+  - ddev exec "sudo curl -LSs https://github.com/box-project/box/releases/download/4.6.10/box.phar -o /usr/local/bin/box && sudo chmod +x /usr/local/bin/box"
   - ddev composer run build
 
 # =============================================================================
