@@ -13,7 +13,8 @@ on:
   release:
     types: [published]
 
-# Cancel superseded runs for the same ref (keeps CI minutes in check)
+# Only the latest run of a branch or pull request counts, older ones are canceled.
+# This includes runs of main that wait for the live servers.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -368,45 +369,16 @@ jobs:
   # DEPLOY + LIVE E2E — deploy to real webspaces and test remotely
   # Required secrets: SSH_PRIVATE_KEY, DEPLOY_SERVERS
   # ===========================================================================
-  deploy-live-webspaces:
-    name: deploy-live-webspaces
-    runs-on: ubuntu-latest
-    needs: build-phar
-    # ubuntu-latest already has curl, jq, openssh-client, bash, ca-certificates
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Download PHAR artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: TYPO3-Installer
-          path: test-installer-root/public/
-
-      - name: Configure SSH (accept-new host keys, load private key)
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          mkdir -p ~/.ssh && printf "Host *\n\tStrictHostKeyChecking accept-new\n\n" > ~/.ssh/config
-          eval "$(ssh-agent -s)"
-          printf "%s" "$SSH_PRIVATE_KEY" > /tmp/.key
-          chmod 600 /tmp/.key
-          ssh-add /tmp/.key
-          # Persist agent env for later steps in this job
-          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
-          echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
-
-      - name: Write deploy servers config
-        env:
-          DEPLOY_SERVERS: ${{ secrets.DEPLOY_SERVERS }}
-        run: printf "%s" "$DEPLOY_SERVERS" > ./.deploy-servers.json
-
-      - name: Deploy
-        run: bash ./scripts/deploy.sh
-
   e2e-live-webspaces:
     name: e2e-live-webspaces
     runs-on: ubuntu-latest
-    needs: [build-phar, deploy-live-webspaces]
+    needs: build-phar
+    # Every run resets the same servers. Deployment and test are one job, so that
+    # no other run gets in between. "queue: max" keeps all waiting runs, by default
+    # a waiting pull request would cancel a waiting run of main.
+    concurrency:
+      group: live-webspaces
+      queue: max
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -429,11 +401,29 @@ jobs:
           ddev config --auto
           ddev start
 
-      - name: Write deploy servers and run remote Playwright
+      - name: Configure SSH (accept-new host keys, load private key)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh && printf "Host *\n\tStrictHostKeyChecking accept-new\n\n" > ~/.ssh/config
+          eval "$(ssh-agent -s)"
+          printf "%s" "$SSH_PRIVATE_KEY" > /tmp/.key
+          chmod 600 /tmp/.key
+          ssh-add /tmp/.key
+          # Persist agent env for later steps in this job
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+          echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
+
+      - name: Write deploy servers config
         env:
           DEPLOY_SERVERS: ${{ secrets.DEPLOY_SERVERS }}
+        run: printf "%s" "$DEPLOY_SERVERS" > ./.deploy-servers.json
+
+      - name: Deploy
+        run: bash ./scripts/deploy.sh
+
+      - name: Run remote Playwright
         run: |
-          printf "%s" "$DEPLOY_SERVERS" > ./.deploy-servers.json
           ddev exec "cd tests/e2e/ && npm install"
           ddev playwright-remote
 
@@ -460,8 +450,7 @@ jobs:
   # RELEASE STAGE — attach PHAR to a published GitHub Release.
   # Runs only on release events, and only after build-phar AND every e2e job
   # succeed: a release that ships a PHAR which fails the test suite would be
-  # worse than no asset at all. `e2e-live-webspaces` already transitively
-  # covers `deploy-live-webspaces` via its own `needs:`.
+  # worse than no asset at all.
   # ===========================================================================
   attach-phar-to-release:
     name: attach-phar-to-release
