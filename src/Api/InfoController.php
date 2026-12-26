@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Api;
 
-use Ochorocho\PhpCliDetector\PhpCliDetector;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use TYPO3\Installer\Service\InstallationInfoService;
+use TYPO3\Installer\Service\PhpBinaryResolver;
 
 /**
  * Controller for installation info endpoint
@@ -16,20 +16,20 @@ use TYPO3\Installer\Service\InstallationInfoService;
 class InfoController extends AbstractController
 {
     private InstallationInfoService $infoService;
-    private PhpCliDetector $phpDetector;
+    private PhpBinaryResolver $phpBinaryResolver;
 
     public function __construct(
         ?InstallationInfoService $infoService = null,
-        ?PhpCliDetector $phpDetector = null
+        ?PhpBinaryResolver $phpBinaryResolver = null
     ) {
         $this->infoService = $infoService ?? new InstallationInfoService();
-        $this->phpDetector = $phpDetector ?? new PhpCliDetector();
+        $this->phpBinaryResolver = $phpBinaryResolver ?? new PhpBinaryResolver();
     }
 
     public function getInfo(Request $request): JsonResponse
     {
         $info = $this->infoService->getInfo();
-        $phpDetection = $this->phpDetector->detect();
+        $phpDetection = $this->phpBinaryResolver->resolve();
 
         return $this->successResponse([
             'installPath' => $info['installPath'],

@@ -8,6 +8,7 @@ use Ochorocho\PhpCliDetector\PhpCliDetector;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use TYPO3\Installer\Service\InstallationInfoService;
+use TYPO3\Installer\Service\PhpBinaryResolver;
 
 /**
  * Controller for PHP version detection and validation
@@ -47,7 +48,7 @@ class PhpDetectionController extends AbstractController
     public function detect(Request $request): JsonResponse
     {
         $composerPath = $this->resolveComposerPath();
-        $result = $this->detector->detect($composerPath);
+        $result = (new PhpBinaryResolver($this->detector))->resolve($composerPath);
 
         return $this->successResponse($result->toArray());
     }
@@ -105,7 +106,8 @@ class PhpDetectionController extends AbstractController
 
         $result = $this->detector->validateBinaryWithDetails($binaryPath);
 
-        if (!$result->valid) {
+        // CGI binaries are fine too, Typo3Installer runs them with a wrapper script
+        if (!$result->valid && !$result->isCgi()) {
             return $this->successResponse([
                 'valid' => false,
                 'version' => null,
