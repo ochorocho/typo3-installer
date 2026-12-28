@@ -7,6 +7,7 @@ namespace TYPO3\Installer\Api;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use TYPO3\Installer\Service\DatabaseTester;
+use TYPO3\Installer\Utility\DatabasePort;
 
 /**
  * Controller for database operations
@@ -36,8 +37,7 @@ class DatabaseController extends AbstractController
             // Trim every string field except the password.
             $driver = $this->trimmedField($data, 'driver', 'pdo_mysql');
             $host = $this->trimmedField($data, 'host', 'localhost');
-            $rawPort = $data['port'] ?? 3306;
-            $port = is_int($rawPort) ? $rawPort : (is_numeric($rawPort) ? (int)$rawPort : 3306);
+            $port = DatabasePort::fromInput($data['port'] ?? null, $driver);
             $name = $this->trimmedField($data, 'name');
             $user = $this->trimmedField($data, 'user');
             $password = is_string($data['password'] ?? null) ? $data['password'] : '';

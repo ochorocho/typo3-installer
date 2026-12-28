@@ -127,32 +127,31 @@ class DatabaseTesterTest extends TestCase
     }
 
     #[Test]
-    public function testConnectionThrowsExceptionForNonEmptyDatabase(): void
+    public function mysqliIsTestedWithoutPdo(): void
     {
-        if (!getenv('TYPO3_TEST_DB_HOST')) {
-            $this->markTestSkipped('No test database configured');
-        }
-
-        $host = getenv('TYPO3_TEST_DB_HOST') ?: 'localhost';
-        $port = (int)(getenv('TYPO3_TEST_DB_PORT') ?: 3306);
-        $user = getenv('TYPO3_TEST_DB_USER') ?: 'root';
-        $password = getenv('TYPO3_TEST_DB_PASSWORD') ?: '';
-
-        // Create a temporary database with a table
-        $dsn = sprintf('mysql:host=%s;port=%d', $host, $port);
-        $pdo = new \PDO($dsn, $user, $password);
-        $tempDb = 'typo3_installer_test_' . bin2hex(random_bytes(4));
-        $pdo->exec("CREATE DATABASE `$tempDb`");
-        $pdo->exec("USE `$tempDb`");
-        $pdo->exec('CREATE TABLE test_table (id INT)');
-
         try {
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessageMatches('/not empty/');
+            // Nothing listens on this port
+            $this->databaseTester->testConnection('mysqli', '127.0.0.1', 1, 'typo3', 'user', 'password');
+            self::fail('The connection should not work');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('Database connection failed:', $e->getMessage());
+            self::assertInstanceOf(\mysqli_sql_exception::class, $e->getPrevious());
+        }
+    }
 
-            $this->databaseTester->testConnection('pdo_mysql', $host, $port, $tempDb, $user, $password);
+    #[Test]
+    public function onlyEmptyDatabasesAreAccepted(): void
+    {
+        $file = (string)tempnam(sys_get_temp_dir(), 'database-tester');
+        try {
+            $this->databaseTester->testConnection('pdo_sqlite', '', 0, $file, '', '');
+            (new \PDO('sqlite:' . $file))->exec('CREATE TABLE pages (uid INTEGER)');
+
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('The database is not empty (1 table found)');
+            $this->databaseTester->testConnection('pdo_sqlite', '', 0, $file, '', '');
         } finally {
-            $pdo->exec("DROP DATABASE IF EXISTS `$tempDb`");
+            unlink($file);
         }
     }
 }

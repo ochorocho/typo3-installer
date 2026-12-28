@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\Installer\Model;
 
 use TYPO3\Installer\Service\PackageService;
+use TYPO3\Installer\Utility\DatabasePort;
 
 /**
  * Read a string field from input, trim it, and return the default if absent or empty.
@@ -104,17 +105,16 @@ class DatabaseConfig
      */
     public static function fromArray(array $data): self
     {
-        $rawPort = $data['port'] ?? 3306;
-        $port = is_int($rawPort) ? $rawPort : (is_numeric($rawPort) ? (int)$rawPort : 3306);
+        $driver = trimmedString($data, 'driver', 'pdo_mysql');
 
         // Trim everything except the password — trimming a user-chosen secret silently
         // alters credentials and can cause confusing lockouts.
         $password = is_string($data['password'] ?? null) ? $data['password'] : '';
 
         return new self(
-            trimmedString($data, 'driver', 'pdo_mysql'),
+            $driver,
             trimmedString($data, 'host', 'localhost'),
-            $port,
+            DatabasePort::fromInput($data['port'] ?? null, $driver),
             trimmedString($data, 'name'),
             trimmedString($data, 'user'),
             $password

@@ -37,13 +37,14 @@ export function getEmailError(email) {
 // =============================================================================
 
 /**
- * Password validation requirements.
+ * Password validation requirements, same as TYPO3's default password policy.
  */
 export const PASSWORD_REQUIREMENTS = {
   minLength: 8,
   requireUppercase: true,
   requireLowercase: true,
-  requireNumber: true
+  requireNumber: true,
+  requireSpecialCharacter: true
 };
 
 /**
@@ -52,11 +53,7 @@ export const PASSWORD_REQUIREMENTS = {
  * @returns {boolean} True if password meets all requirements
  */
 export function isValidPassword(password) {
-  if (!password || password.length < PASSWORD_REQUIREMENTS.minLength) return false;
-  if (PASSWORD_REQUIREMENTS.requireUppercase && !/[A-Z]/.test(password)) return false;
-  if (PASSWORD_REQUIREMENTS.requireLowercase && !/[a-z]/.test(password)) return false;
-  if (PASSWORD_REQUIREMENTS.requireNumber && !/[0-9]/.test(password)) return false;
-  return true;
+  return getPasswordError(password) === null;
 }
 
 /**
@@ -76,6 +73,9 @@ export function getPasswordError(password) {
   }
   if (PASSWORD_REQUIREMENTS.requireNumber && !/[0-9]/.test(password)) {
     return 'Password must contain at least one number';
+  }
+  if (PASSWORD_REQUIREMENTS.requireSpecialCharacter && !/[^0-9a-z]/i.test(password)) {
+    return 'Password must contain at least one special character';
   }
   return null;
 }
@@ -137,7 +137,7 @@ export function getUsernameError(username) {
 // =============================================================================
 
 /**
- * Validates a URL format.
+ * Validates a URL format, the API only accepts http and https.
  * @param {string} url - The URL to validate
  * @returns {boolean} True if valid URL
  */
@@ -145,7 +145,7 @@ export function isValidUrl(url) {
   if (!url || !url.trim()) return false;
   try {
     new URL(url);
-    return true;
+    return /^https?:\/\//i.test(url.trim());
   } catch {
     return false;
   }
@@ -162,7 +162,7 @@ export function getUrlError(url, required = true) {
     return required ? 'URL is required' : null;
   }
   if (!isValidUrl(url)) {
-    return 'Please enter a valid URL';
+    return 'Please enter a valid URL that starts with http:// or https://';
   }
   return null;
 }

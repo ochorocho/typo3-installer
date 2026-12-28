@@ -112,6 +112,12 @@ class InstallationConfigTest extends TestCase
     }
 
     #[Test]
+    public function postgresqlWithoutPortUsesItsDefaultPort(): void
+    {
+        self::assertSame(5432, DatabaseConfig::fromArray(['driver' => 'pdo_pgsql', 'port' => null])->port);
+    }
+
+    #[Test]
     public function databaseConfigFromArrayHandlesInvalidTypes(): void
     {
         $config = DatabaseConfig::fromArray([

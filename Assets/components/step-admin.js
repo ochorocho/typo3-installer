@@ -134,7 +134,7 @@ export class StepAdmin extends LitElement {
         ` : ''}
         ${this.touched.password && this.errors.password
           ? html`<div id="password-desc" class="error-text" role="alert">${this.errors.password}</div>`
-          : html`<div id="password-desc" class="help-text">Minimum 8 characters with uppercase, lowercase, and number</div>`}
+          : html`<div id="password-desc" class="help-text">Minimum 8 characters with uppercase, lowercase, number, and special character</div>`}
       </div>
 
       ${this._field('email', 'Email', 'email', admin.email, 'Used for password recovery and notifications', 'email', true)}
