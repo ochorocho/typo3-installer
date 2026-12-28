@@ -1,3 +1,4 @@
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { resetMySQLDatabase, resetTYPO3Installation } from './helpers.js';
 
@@ -355,14 +356,45 @@ test.describe('API: Error Handling', () => {
     expect(response.status()).toBe(404);
   });
 
-  test('should handle GET request to POST-only endpoints', async ({ request }) => {
-    const response = await request.get('/typo3-installer.php?route=api/check-requirements');
+  for (const endpoint of ['validate-requirements', 'test-database', 'validate-php-binary']) {
+    test(`${endpoint} should reject GET`, async ({ request }) => {
+      expect((await request.get(`/typo3-installer.php?route=api/${endpoint}`)).status()).toBe(405);
+    });
+  }
+});
 
-    // The Application.php might handle GET gracefully or return an error
-    // Just verify we get a valid HTTP response (not a server error 5xx)
-    expect(response.status()).toBeLessThan(600);
-    expect(response.status()).toBeGreaterThanOrEqual(200);
-  });
+test('the page only loads its own content', async ({ request }) => {
+  const headers = (await request.get('/typo3-installer.php')).headers();
+
+  expect(headers['content-security-policy']).toContain("default-src 'none'");
+  expect(headers['content-security-policy']).toContain("connect-src 'self'");
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['cache-control']).toContain('no-store');
+});
+
+test.describe('Damaged installer file', () => {
+  const directory = `${process.env.INSTALL_DIR || '/var/www/html/test-installer-root'}/public`;
+
+  for (const [name, title, damage] of [
+    ['truncated', 'Incomplete File', content => content.subarray(0, content.length - 1000)],
+    // Like an upload in text mode
+    ['changed', 'File Integrity Error', content => {
+      content[content.length - 5000] ^= 1;
+      return content;
+    }]
+  ]) {
+    test(`explains that the file is ${name}`, async ({ request }) => {
+      const file = `${directory}/installer-${name}.php`;
+      writeFileSync(file, damage(readFileSync(`${directory}/typo3-installer.php`)));
+      try {
+        // DDEV may sync files between the containers with a delay
+        await expect.poll(async () => (await request.get(`/installer-${name}.php`)).status()).toBe(500);
+        expect(await (await request.get(`/installer-${name}.php`)).text()).toContain(title);
+      } finally {
+        unlinkSync(file);
+      }
+    });
+  }
 });
 
 test.describe('API: Response Headers', () => {

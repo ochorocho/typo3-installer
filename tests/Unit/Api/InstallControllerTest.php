@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace TYPO3\Installer\Tests\Unit\Api;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Process\Process;
 use TYPO3\Installer\Api\InstallController;
+use TYPO3\Installer\Model\InstallationConfig;
 use TYPO3\Installer\Service\InstallationInfoService;
 use TYPO3\Installer\Service\Typo3Installer;
 
@@ -174,6 +177,144 @@ class InstallControllerTest extends TestCase
         self::assertSame(500, $response->getStatusCode());
         self::assertStringContainsString('missing.php', (string)$response->getContent());
         self::assertFileExists($this->directory . '/state/status.json');
+    }
+
+    #[Test]
+    public function finishedInstallationIsStoredWithoutLog(): void
+    {
+        $this->runInstallation(static function (InstallationConfig $config, callable $progress, callable $output): void {
+            $progress(50, 'Setting up TYPO3');
+            $output('Output of Composer');
+        });
+
+        $status = $this->getStatus();
+        self::assertSame([100, true, null, '/typo3/'], [$status['progress'], $status['completed'], $status['error'], $status['backendUrl']]);
+        self::assertSame('', file_get_contents($this->directory . '/state/log.txt'));
+    }
+
+    #[Test]
+    public function failedInstallationKeepsTheLogAndHidesTheStackTrace(): void
+    {
+        $errorLog = $this->directory . '/php-error.log';
+        $previous = ini_set('error_log', $errorLog);
+        try {
+            $this->runInstallation(static function (InstallationConfig $config, callable $progress, callable $output): void {
+                $progress(20, 'Installing TYPO3 packages via Composer');
+                $output('Output of Composer');
+                throw new \RuntimeException('Composer command failed');
+            });
+        } finally {
+            ini_set('error_log', (string)$previous);
+        }
+
+        $status = $this->getStatus();
+        self::assertFalse($status['completed']);
+        self::assertSame(['message' => 'Composer command failed', 'details' => __FILE__], $status['error']);
+        self::assertSame("Output of Composer\n", file_get_contents($this->directory . '/state/log.txt'));
+        self::assertStringContainsString('#0 ', (string)file_get_contents($errorLog));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function backendUrlProvider(): array
+    {
+        return [
+            'docroot' => ['/typo3-installer.php', '/typo3/'],
+            'subdirectory' => ['/sites/new/typo3-installer.php', '/sites/new/typo3/'],
+            'path after the file' => ['/new/typo3-installer.phar/api/install', '/new/typo3/'],
+            'other host' => ['//attacker.example/typo3-installer.php', '/typo3/'],
+            'other scheme' => ['javascript:alert(1)/typo3-installer.php', '/typo3/'],
+            'line break' => ["/new\r\nLocation/typo3-installer.php", '/typo3/'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('backendUrlProvider')]
+    public function backendUrlStaysOnTheSite(string $documentUri, string $expected): void
+    {
+        $server = $_SERVER;
+        $_SERVER['DOCUMENT_URI'] = $documentUri;
+        try {
+            $this->runInstallation(static function (): void {});
+        } finally {
+            $_SERVER = $server;
+        }
+
+        self::assertSame($expected, $this->getStatus()['backendUrl']);
+    }
+
+    #[Test]
+    public function streamSendsTheOutputBeforeTheResult(): void
+    {
+        file_put_contents($this->directory . '/state/log.txt', "First line\n\nLast line\n");
+        $this->writeStatus(['progress' => 100, 'currentTask' => 'Done', 'completed' => true, 'error' => null, 'backendUrl' => '/typo3/']);
+
+        $events = $this->readStream();
+
+        self::assertSame(['output', 'output', 'start', 'step', 'progress', 'complete'], array_column($events, 0));
+        self::assertSame(['First line', 'Last line'], [$events[0][1]['line'], $events[1][1]['line']]);
+        self::assertSame('finalize', $events[3][1]['step']);
+        self::assertSame('/typo3/', $events[5][1]['backendUrl']);
+    }
+
+    #[Test]
+    public function streamEndsWithTheErrorOfTheInstallation(): void
+    {
+        $this->writeStatus(['progress' => 0, 'completed' => false, 'error' => ['message' => 'Composer command failed', 'details' => 'File']]);
+
+        $events = $this->readStream();
+
+        self::assertSame(['error', ['message' => 'Composer command failed', 'details' => 'File']], end($events));
+    }
+
+    #[Test]
+    public function streamNeedsAnInstallation(): void
+    {
+        $events = $this->readStream();
+
+        self::assertCount(1, $events);
+        self::assertSame('No installation in progress', $events[0][1]['message']);
+    }
+
+    /**
+     * In its own process, because the stream closes all output buffers
+     *
+     * @return list<array{string, array<string, mixed>}> Name and data of the events
+     */
+    private function readStream(): array
+    {
+        $script = $this->directory . '/stream.php';
+        file_put_contents($script, sprintf(
+            '<?php require %s; (new %s(null, %s, %s, null, 0))->installStream(new %s())->sendContent();',
+            var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true),
+            InstallController::class,
+            var_export($this->directory . '/state/status.json', true),
+            var_export($this->directory . '/state/log.txt', true),
+            Request::class
+        ));
+        $process = new Process([PHP_BINARY, $script], timeout: 10);
+        $process->mustRun();
+        preg_match_all('/^event: (.+)\ndata: (.+)$/m', $process->getOutput(), $matches, PREG_SET_ORDER);
+
+        return array_map(
+            static fn(array $match): array => [$match[1], json_decode($match[2], true, flags: JSON_THROW_ON_ERROR)],
+            $matches
+        );
+    }
+
+    private function runInstallation(callable $installation): void
+    {
+        $infoService = $this->createStub(InstallationInfoService::class);
+        $infoService->method('isRunningFromPhar')->willReturn(true);
+        $installer = $this->createMock(Typo3Installer::class);
+        $installer->expects(self::once())->method('install')->willReturnCallback($installation);
+        $controller = new InstallController($installer, $this->directory . '/state/status.json', $this->directory . '/state/log.txt', $infoService);
+
+        // The controller sends the response itself and closes one output buffer
+        $this->expectOutputRegex('/Installation started/');
+        ob_start();
+        self::assertSame(200, $this->install($controller)->getStatusCode());
     }
 
     private function createInstallerFile(): string

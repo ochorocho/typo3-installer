@@ -63,17 +63,20 @@ class HttpClient
 
     private Client $client;
 
-    public function __construct(?Client $client = null)
+    /**
+     * @param (callable(\Psr\Http\Message\RequestInterface, array<mixed>): \GuzzleHttp\Promise\PromiseInterface)|null $handler Sends the requests
+     */
+    public function __construct(?callable $handler = null)
     {
-        $this->client = $client ?? $this->createClient();
+        $this->client = $this->createClient($handler);
     }
 
     /**
      * Create a Guzzle client with retry middleware
      */
-    private function createClient(): Client
+    private function createClient(?callable $handler): Client
     {
-        $stack = HandlerStack::create();
+        $stack = HandlerStack::create($handler);
 
         // Add retry middleware
         $stack->push(Middleware::retry(

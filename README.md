@@ -91,6 +91,7 @@ ddev composer run build
 ```bash
 # Unit tests
 ddev composer run test:unit
+ddev npm test
 
 # E2E tests (Playwright)
 ddev exec "cd tests/e2e && npm install"  # First time only

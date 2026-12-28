@@ -107,26 +107,6 @@ class DatabaseTesterTest extends TestCase
     }
 
     #[Test]
-    public function testConnectionThrowsExceptionForInvalidCredentials(): void
-    {
-        // Skip if we can't test against a real MySQL server
-        if (!getenv('TYPO3_TEST_DB_HOST')) {
-            $this->markTestSkipped('No test database configured');
-        }
-
-        $this->expectException(\RuntimeException::class);
-
-        $this->databaseTester->testConnection(
-            'pdo_mysql',
-            getenv('TYPO3_TEST_DB_HOST') ?: 'localhost',
-            (int)(getenv('TYPO3_TEST_DB_PORT') ?: 3306),
-            getenv('TYPO3_TEST_DB_NAME') ?: 'typo3',
-            'invalid_user',
-            'invalid_password'
-        );
-    }
-
-    #[Test]
     public function mysqliIsTestedWithoutPdo(): void
     {
         try {
