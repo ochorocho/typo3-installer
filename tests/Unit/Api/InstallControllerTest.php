@@ -233,13 +233,7 @@ class InstallControllerTest extends TestCase
     #[DataProvider('backendUrlProvider')]
     public function backendUrlStaysOnTheSite(string $documentUri, string $expected): void
     {
-        $server = $_SERVER;
-        $_SERVER['DOCUMENT_URI'] = $documentUri;
-        try {
-            $this->runInstallation(static function (): void {});
-        } finally {
-            $_SERVER = $server;
-        }
+        $this->runInstallation(static function (): void {}, $documentUri);
 
         self::assertSame($expected, $this->getStatus()['backendUrl']);
     }
@@ -303,7 +297,7 @@ class InstallControllerTest extends TestCase
         );
     }
 
-    private function runInstallation(callable $installation): void
+    private function runInstallation(callable $installation, string $documentUri = '/typo3-installer.php'): void
     {
         $infoService = $this->createStub(InstallationInfoService::class);
         $infoService->method('isRunningFromPhar')->willReturn(true);
@@ -314,7 +308,13 @@ class InstallControllerTest extends TestCase
         // The controller sends the response itself and closes one output buffer
         $this->expectOutputRegex('/Installation started/');
         ob_start();
-        self::assertSame(200, $this->install($controller)->getStatusCode());
+        $server = $_SERVER;
+        $_SERVER['DOCUMENT_URI'] = $documentUri;
+        try {
+            self::assertSame(200, $this->install($controller)->getStatusCode());
+        } finally {
+            $_SERVER = $server;
+        }
     }
 
     private function createInstallerFile(): string
