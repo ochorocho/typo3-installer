@@ -97,6 +97,9 @@ ddev exec "cd tests/e2e && npm install"  # First time only
 ddev typo3:reset
 ddev playwright test --dir=tests/e2e --project=sqlite
 
+# Installation on a host that only has php-cgi, needs Docker and the built PHAR
+tests/php-cgi/run.sh
+
 # Static analysis
 ddev composer run phpstan
 ```
