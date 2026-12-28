@@ -109,6 +109,14 @@ test.describe('API: Database Connection Test', () => {
     expect(data.message).toContain('successful');
   });
 
+  test('connects with mysqli', async ({ request }) => {
+    const response = await request.post('/typo3-installer.php?route=api/test-database', {
+      data: { driver: 'mysqli', host: 'db', port: DB_PORT, name: 'db', user: 'db', password: 'db' }
+    });
+
+    expect(await response.json()).toMatchObject({ success: true });
+  });
+
   test('should return error for invalid database host', async ({ request }) => {
     const response = await request.post('/typo3-installer.php?route=api/test-database', {
       data: {
@@ -319,6 +327,16 @@ test.describe('API: Installation Status', () => {
     expect(data.progress).toBeGreaterThanOrEqual(0);
     expect(data.progress).toBeLessThanOrEqual(100);
   });
+});
+
+test('GET /api/phpinfo - contains no data of the request', async ({ request }) => {
+  const response = await request.get('/typo3-installer.php?route=api/phpinfo', {
+    headers: { Cookie: 'session=secret-cookie', Authorization: 'Bearer secret-token' }
+  });
+  const html = await response.text();
+
+  expect(html).toContain('memory_limit');
+  expect(html).not.toContain('secret-');
 });
 
 test.describe('API: Error Handling', () => {

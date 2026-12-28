@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use TYPO3\Installer\Service\InstallationInfoService;
 use TYPO3\Installer\Service\PhpBinaryResolver;
+use TYPO3\Installer\Utility\PhpInfo;
 
 /**
  * Controller for installation info endpoint
@@ -46,14 +47,7 @@ class InfoController extends AbstractController
 
     public function getPhpInfo(Request $request): Response
     {
-        // Restrict to non-sensitive sections. Explicitly drop INFO_ENVIRONMENT
-        // and INFO_VARIABLES so the response cannot leak $_SERVER, $_ENV,
-        // request headers (Cookie, Authorization), or document/script paths.
-        ob_start();
-        phpinfo(INFO_GENERAL | INFO_CONFIGURATION | INFO_MODULES | INFO_LICENSE);
-        $phpinfo = ob_get_clean();
-
-        return new Response($phpinfo ?: '', 200, [
+        return new Response(PhpInfo::render(), 200, [
             'Content-Type' => 'text/html; charset=utf-8',
             'Cache-Control' => 'no-store',
             'X-Content-Type-Options' => 'nosniff',
