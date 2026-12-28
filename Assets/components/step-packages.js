@@ -207,9 +207,12 @@ export class StepPackages extends LitElement {
   async _loadPackages() {
     this.loadingPackages = true;
     this.packagesError = null;
+    // Ignore the response if another request was started in the meantime
+    const request = this._packagesRequest = Symbol();
 
     try {
       const packagesResponse = await apiClient.getPackages(this.selectedVersion);
+      if (request !== this._packagesRequest) return;
 
       // Process packages (flat list keyed by package name)
       this.packages = packagesResponse.packages || {};
@@ -231,13 +234,14 @@ export class StepPackages extends LitElement {
       this._updateState();
       announce(this, `Packages for TYPO3 ${this.selectedVersion} loaded`);
     } catch (error) {
+      if (request !== this._packagesRequest) return;
       console.error('Failed to load packages:', error);
       this.packagesError = {
         message: error.getUserMessage?.() || error.message || 'Failed to load packages',
         details: error.details?.details || error.message || null
       };
     } finally {
-      this.loadingPackages = false;
+      if (request === this._packagesRequest) this.loadingPackages = false;
     }
   }
 

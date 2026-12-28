@@ -105,6 +105,9 @@ export async function openStep(page, stepId, state = {}, theme = 'light', respon
     return mocks[name] ? route.fulfill(mocks[name]) : route.continue();
   });
   await page.addInitScript(([stored, selectedTheme]) => {
+    // Not after a reload
+    if (sessionStorage.getItem('opened')) return;
+    sessionStorage.setItem('opened', '1');
     sessionStorage.setItem('typo3-installer-state', stored);
     localStorage.setItem('t3-installer-theme', selectedTheme);
   }, [JSON.stringify({ ...completeState, ...state, currentStep: STEP_IDS.indexOf(stepId) }), theme]);

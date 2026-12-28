@@ -142,7 +142,8 @@ class Application
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'no-referrer');
-        if (!$response->headers->has('Cache-Control')) {
+        // has() is always true, Symfony adds a default value
+        if (!$response->headers->hasCacheControlDirective('public')) {
             $response->headers->set('Cache-Control', 'no-store');
         }
         return $response;

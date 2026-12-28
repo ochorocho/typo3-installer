@@ -118,6 +118,15 @@ export class InstallerApp extends LitElement {
     this.requestUpdate();
   };
 
+  _showStep(index) {
+    this.state = { ...this.state, currentStep: index };
+    // Start a new attempt instead of showing the error of the last one
+    if (this._isOnProgressStep()) {
+      this.state = { ...this.state, installation: { ...initialState.installation } };
+    }
+    this._saveState(this.state);
+  }
+
   _handleNextStep = () => {
     const nextStep = this.state.currentStep + 1;
     if (nextStep < STEPS.length) {
@@ -125,15 +134,13 @@ export class InstallerApp extends LitElement {
       if (nextStep === STEPS.length - 1 && !this._canStartInstallation()) {
         return;
       }
-      this.state = { ...this.state, currentStep: nextStep };
-      this.requestUpdate();
+      this._showStep(nextStep);
     }
   };
 
   _handlePreviousStep = () => {
     if (this.state.currentStep > 0) {
-      this.state = { ...this.state, currentStep: this.state.currentStep - 1 };
-      this.requestUpdate();
+      this._showStep(this.state.currentStep - 1);
     }
   };
 
@@ -172,8 +179,7 @@ export class InstallerApp extends LitElement {
     const stepId = e.detail.stepId;
     const index = STEPS.findIndex(s => s.id === stepId);
     if (index >= 0) {
-      this.state = { ...this.state, currentStep: index };
-      this.requestUpdate();
+      this._showStep(index);
     }
   };
 
@@ -201,8 +207,7 @@ export class InstallerApp extends LitElement {
     }
     // Allow navigation to any step
     if (index !== this.state.currentStep) {
-      this.state = { ...this.state, currentStep: index };
-      this.requestUpdate();
+      this._showStep(index);
     }
   }
 
