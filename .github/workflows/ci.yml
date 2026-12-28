@@ -365,6 +365,41 @@ jobs:
           check_name: e2e-php-${{ matrix.php }}
           require_tests: false
 
+  # Complete installation on a host without a CLI binary of PHP. Doesn't use DDEV,
+  # because its tools need the CLI binary.
+  e2e-php-cgi:
+    name: e2e-php-cgi
+    runs-on: ubuntu-latest
+    needs: build-phar
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download PHAR artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: TYPO3-Installer
+          path: test-installer-root/public/
+
+      - name: Run Playwright (sqlite, php-cgi)
+        run: tests/php-cgi/run.sh
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-php-cgi-results
+          path: tests/e2e/test-results/php-cgi/
+          retention-days: 7
+
+      - name: Publish JUnit report
+        if: always()
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: tests/e2e/test-results/php-cgi/junit.xml
+          check_name: e2e-php-cgi
+          require_tests: false
+
   # ===========================================================================
   # DEPLOY + LIVE E2E — deploy to real webspaces and test remotely
   # Required secrets: SSH_PRIVATE_KEY, DEPLOY_SERVERS
@@ -462,6 +497,7 @@ jobs:
       - e2e-postgresql
       - e2e-sqlite
       - e2e-php
+      - e2e-php-cgi
       - e2e-live-webspaces
     if: github.event_name == 'release'
     permissions:

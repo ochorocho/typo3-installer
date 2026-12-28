@@ -136,6 +136,11 @@ test.describe.serial('SQLite Full Installation Flow', () => {
     // Assert terminal output is still visible
     await expect(page.locator('t3-terminal-output')).toBeVisible();
 
+    // Otherwise this test could pass with a CLI binary, see tests/php-cgi
+    if (process.env.EXPECT_PHP_CGI) {
+      await expect(page.locator('t3-terminal-output')).toContainText('Detected CGI SAPI for PHP binary');
+    }
+
     // ============================================
     // Verify TYPO3 Backend Works
     // ============================================

@@ -43,6 +43,9 @@ export default function globalSetup() {
     return;
   }
 
+  // tests/php-cgi/run.sh always starts with an empty container
+  if (process.env.EXPECT_PHP_CGI) return;
+
   console.log('Running TYPO3 reset...');
 
   // Detect if running inside the DDEV Playwright addon container
