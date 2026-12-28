@@ -36,7 +36,9 @@ class InstallController extends AbstractController
         ?Typo3Installer $installer = null,
         ?string $statusFile = null,
         ?string $logFile = null,
-        ?InstallationInfoService $infoService = null
+        ?InstallationInfoService $infoService = null,
+        /** Seconds until the status file has to exist */
+        private readonly int $streamStartTimeout = 10
     ) {
         $this->installer = $installer ?? new Typo3Installer();
         $this->infoService = $infoService ?? new InstallationInfoService();
@@ -290,7 +292,6 @@ class InstallController extends AbstractController
     {
         $maxWaitSeconds = 600;   // Safety cap — longest observed install is ~3 min.
         $pollIntervalUs = 300_000; // 300 ms
-        $startupGraceSec = 10;   // How long to tolerate a missing status file at start.
 
         $deadline = microtime(true) + $maxWaitSeconds;
         $startedAt = microtime(true);
@@ -307,7 +308,7 @@ class InstallController extends AbstractController
             $status = $this->readStatus();
             if ($status === null) {
                 // Background install hasn't written the first status yet — wait briefly.
-                if (!$startSent && microtime(true) - $startedAt < $startupGraceSec) {
+                if (!$startSent && microtime(true) - $startedAt < $this->streamStartTimeout) {
                     usleep($pollIntervalUs);
                     continue;
                 }

@@ -1,0 +1,35 @@
+#!/usr/bin/env -S php -n
+<?php
+
+// Takes the place of the PHP binary: records the call and creates the files that Composer and TYPO3 would create
+$arguments = array_slice($argv, 1);
+if ($arguments[0] === '-r') {
+    echo 'cli';
+    exit;
+}
+
+$directory = getcwd();
+$command = $arguments[1];
+file_put_contents($directory . '/calls.jsonl', json_encode([
+    'script' => basename($arguments[0]),
+    'command' => $command,
+    'arguments' => array_slice($arguments, 2),
+    'environment' => array_intersect_key(getenv(), ['TYPO3_SETUP_ADMIN_PASSWORD' => 1, 'TYPO3_DB_PASSWORD' => 1]),
+]) . "\n", FILE_APPEND);
+
+if (file_exists($directory . '/fail-' . str_replace(':', '-', $command))) {
+    fwrite(STDERR, $command . ' is broken');
+    exit(1);
+}
+
+if ($command === 'init') {
+    file_put_contents($directory . '/composer.json', '{"name": "typo3/site"}');
+} elseif ($command === 'require') {
+    mkdir($directory . '/vendor/bin', recursive: true);
+    touch($directory . '/vendor/bin/typo3');
+    mkdir($directory . '/vendor/package/Public', recursive: true);
+    touch($directory . '/vendor/package/Public/style.css');
+} elseif ($command === 'asset:publish') {
+    mkdir($directory . '/public/_assets', recursive: true);
+    symlink($directory . '/vendor/package/Public', $directory . '/public/_assets/package');
+}

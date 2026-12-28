@@ -157,6 +157,7 @@ jobs:
         run: |
           ddev composer install --no-interaction
           ddev composer run test:unit
+          ddev npm test
 
       - name: Stop DDEV
         if: always()
@@ -193,7 +194,7 @@ jobs:
       - name: Run Playwright (mysql)
         run: |
           ddev exec "cd tests/e2e/ && npm install"
-          ddev playwright test --dir=tests/e2e --project=ui-desktop --project=api --project=mysql
+          ddev playwright test --dir=tests/e2e --project=ui-desktop --project=ui-mobile --project=ui-tablet --project=api --project=mysql
 
       - name: Upload test results
         if: always()

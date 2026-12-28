@@ -18,7 +18,7 @@ class PhpScriptRunner
      */
     private const TIMEOUT_SECONDS = 900;
 
-    private const POLL_INTERVAL_US = 200_000;
+    private const POLL_INTERVAL_US = 50_000;
 
     /**
      * Part of the error if Composer doesn't accept the PHP binary
